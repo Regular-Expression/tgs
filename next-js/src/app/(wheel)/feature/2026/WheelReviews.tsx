@@ -63,8 +63,10 @@ export default function WheelReviews({
                     )}
                     <div className={styles.title}>
                       <h2>{r.album}</h2>
-                      <p className={styles.artist}>{r.artist}</p>
-                      <p className={styles.date}>{r.released}</p>
+                      <div className={styles.meta}>
+                        <p className={styles.artist}>{r.artist}</p>
+                        <p className={styles.date}>{r.released}</p>
+                      </div>
                     </div>
                   </header>
                 );

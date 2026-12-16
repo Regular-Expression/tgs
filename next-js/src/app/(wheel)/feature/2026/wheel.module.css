@@ -110,6 +110,9 @@
   word-spacing: -0.28em;
   text-wrap: balance;
 }
+.meta {
+  display: contents;
+}
 .artist {
   font-family: var(--font-roc);
   font-weight: 500;
@@ -196,13 +199,23 @@
 .root[data-layout="side"] .reviewer {
   font-size: calc(var(--read) - 1px);
 }
-.root[data-layout="side"] .artist {
-  font-size: clamp(14px, calc(var(--cover) * 0.175), 30px);
-}
-.root[data-layout="side"] .date {
-  font-size: clamp(12px, calc(var(--cover) * 0.12), 20px);
-}
+/* One tight group, centred on the cover. Trimming each line to its letters makes that the centre you
+   see, rather than the centre of the line boxes. */
 .root[data-layout="side"] .title {
-  margin-left: calc(var(--cover) + 20px);
-  gap: 7px;
+  margin-left: calc(var(--cover) * 1.16);
+  gap: calc(var(--cover) * 0.125);
+}
+.root[data-layout="side"] .title h2 {
+  line-height: 0.95;
+  text-box: trim-both cap alphabetic;
+}
+.root[data-layout="side"] .meta {
+  display: block;
+  font-size: clamp(12px, calc(var(--cover) * 0.128), 22px);
+  text-box: trim-both cap alphabetic;
+}
+.root[data-layout="side"] .artist,
+.root[data-layout="side"] .date {
+  font-size: inherit;
+  line-height: 1.35;
 }

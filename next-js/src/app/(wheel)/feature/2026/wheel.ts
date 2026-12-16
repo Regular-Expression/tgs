@@ -29,6 +29,7 @@ const TURN = 320; // px of scroll for one turn of the wheel
 // firmer pull, so reaching the top of a review doesn't tip you out of it.
 const NUDGE_ON = 24;
 const NUDGE_BACK = 80;
+const FLING = 850; // ms a flung desktop wheel takes to lose most of its speed
 const CARRY = 130; // ms of a flick's speed that counts toward the pull above
 
 const DARK = "#3D3564";
@@ -239,7 +240,7 @@ export class Wheel {
       cover = 149 * clamp(s, 0.55, 1.2);
       headY = Math.max(64, h * 0.125);
       bodyY = headY + cover + 8;
-      title = 50 * clamp(s, 0.6, 1.2);
+      title = cover * 0.31;
     } else {
       this.k = clamp(Math.min(w / 390, h / 844), 0.82, 1.2);
       hubX = w / 2;
@@ -307,10 +308,19 @@ export class Wheel {
   private fitTitle(head: HTMLElement, height: number, max: number) {
     const title = head.lastElementChild as HTMLElement;
     const album = title.firstElementChild as HTMLElement;
+    const fits = () => album.scrollWidth <= album.clientWidth;
+    if (this.side) {
+      // Desktop keeps to three sizes, so titles look the same from album to album.
+      for (const scale of [1, 0.8, 0.64]) {
+        album.style.fontSize = `${Math.round(max * scale)}px`;
+        if (fits() && title.offsetHeight <= height) return;
+      }
+      return;
+    }
     for (let px = Math.round(max); px >= 18; px--) {
       album.style.fontSize = `${px}px`;
       const oneLine = album.offsetHeight < px * 1.5;
-      if (title.offsetHeight <= height && album.scrollWidth <= album.clientWidth && (oneLine || px <= max * 0.71)) break;
+      if (title.offsetHeight <= height && fits() && (oneLine || px <= max * 0.71)) break;
     }
   }
 
@@ -421,9 +431,6 @@ export class Wheel {
   private listen() {
     const { page, pad } = this;
     const { signal } = this.off;
-    // Up is next. The phone wheel also takes sideways swipes.
-    const along = (e: PointerEvent) => e.clientY + (this.side ? 0 : e.clientX);
-
     page.addEventListener(
       "scroll",
       () => {
@@ -506,13 +513,23 @@ export class Wheel {
       { passive: false, signal },
     );
 
+    // How far round the wheel the pointer is, in albums. Up is next. Side-on, the wheel is big enough
+    // to hold, so it stays under the cursor; on a phone a swipe in either direction turns it.
+    const around = (e: PointerEvent, before: number) => {
+      if (!this.side) return -(e.clientX + e.clientY) / (R * this.k * STEP * 0.8);
+      const a = Math.atan2(e.clientY - this.hub.y * this.k, this.hub.x * this.k - e.clientX) / -STEP;
+      return a + Math.round((before - a) / SLOTS) * SLOTS; // carry on past the half-way mark
+    };
+
     pad.addEventListener(
       "pointerdown",
       (e) => {
-        if ((e.target as Element).closest("button, a")) return;
+        if (e.button > 0 || (e.target as Element).closest("button, a")) return;
         clearTimeout(this.idle);
-        this.drag = { at: along(e), v: 0, t: e.timeStamp };
+        this.drag = { at: around(e, 0), v: 0, t: e.timeStamp };
         pad.setPointerCapture(e.pointerId);
+        // catch a wheel that's still going round
+        if (this.spin) this.target = this.pos;
       },
       { signal },
     );
@@ -521,11 +538,11 @@ export class Wheel {
       (e) => {
         if (!this.drag) return;
         this.grab();
-        const at = along(e);
-        const d = (this.drag.at - at) / (R * this.k * STEP * 0.8);
+        const at = around(e, this.drag.at);
+        const d = at - this.drag.at;
         const dt = Math.max(1, e.timeStamp - this.drag.t);
         this.drag = { at, v: 0.6 * this.drag.v + (0.4 * d) / dt, t: e.timeStamp };
-        this.ease = 0.45;
+        this.ease = this.side ? 0.7 : 0.45;
         this.target += d;
         this.wake();
       },
@@ -534,13 +551,19 @@ export class Wheel {
     for (const end of ["pointerup", "pointercancel"] as const) {
       pad.addEventListener(
         end,
-        () => {
+        (e) => {
           if (!this.drag) return;
-          const { v } = this.drag;
+          const v = e.timeStamp - this.drag.t > 90 ? 0 : this.drag.v; // held still before letting go
           this.drag = null;
           if (!this.spin) return;
-          this.target += clamp(v * 320, -12, 12);
-          this.ease = 0.1;
+          if (this.side && Math.abs(v) > 0.002) {
+            // Let go at the speed it was moving and let friction do the rest.
+            this.target = this.pos + clamp(v * FLING, -60, 60);
+            this.ease = 16.67 / FLING;
+          } else {
+            this.target += clamp(v * 320, -12, 12);
+            this.ease = 0.1;
+          }
           this.settle();
         },
         { signal },
@@ -591,11 +614,12 @@ export class Wheel {
 
     if (this.spin) {
       const gap = this.target - this.pos;
-      const near = Math.abs(gap) < 1.5;
+      // settle into the last album without a lurch
+      const near = 0.08 * Math.max(0, 1 - Math.abs(gap) / 1.5);
       this.pos =
         Math.abs(gap) < 0.002
           ? this.target
-          : this.pos + gap * step(near ? Math.max(this.ease, 0.08) : this.ease);
+          : this.pos + gap * step(Math.max(this.ease, near));
       if (this.pos === this.target && Number.isInteger(this.pos) && !this.drag) this.release();
       busy = this.pos !== this.target;
     } else {
@@ -858,11 +882,7 @@ export class Wheel {
       const y = (this.side ? lx : ly) - s / 2;
 
       c.lineWidth = this.line(3);
-      c.beginPath();
-      c.roundRect(x, y + 5, s, s, 7);
       c.fillStyle = DARK;
-      c.fill();
-      c.stroke();
       c.beginPath();
       c.roundRect(x, y, s, s, 7);
       c.save();
