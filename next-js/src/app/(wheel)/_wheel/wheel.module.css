@@ -1,0 +1,228 @@
+/* Sizes marked --* come from wheel.ts, which fits the wheel to the screen. */
+/* Not position: fixed. Safari samples fixed layers once to colour its bars and then lets that go stale,
+   but it follows the body's background live (see `paintPage`). */
+.root {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100dvh;
+  overflow: hidden;
+  background: #3d3564;
+  color: #fff;
+}
+html:has(.root) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.page {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  outline: none;
+  scrollbar-width: none;
+}
+.page::-webkit-scrollbar {
+  display: none;
+}
+.track {
+  position: relative;
+  height: 400vh;
+}
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+.canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+.pad {
+  position: absolute;
+  inset: 0 0 auto var(--pad-x);
+  height: var(--pad-h);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.pad:active {
+  cursor: grabbing;
+}
+.shuffle {
+  position: absolute;
+  left: calc(var(--hub-x) - var(--pad-x));
+  top: var(--hub-y);
+  width: var(--hub);
+  height: var(--hub);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.shuffle svg {
+  width: 42%;
+  fill: none;
+  stroke: #1c143c;
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+.shuffle:focus-visible,
+.cover:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.menu {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+}
+
+.heads {
+  position: absolute;
+  left: var(--col-x);
+  top: var(--head-y);
+  width: var(--col);
+  height: var(--cover);
+}
+.head {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  visibility: hidden;
+}
+.cover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cover);
+  height: var(--cover);
+  border-radius: 7px;
+}
+.title {
+  flex: 1;
+  margin-left: calc(var(--cover) + 16px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.title h2 {
+  font-family: var(--font-bitcount-filled);
+  line-height: 0.98;
+  /* Bitcount's space is a full character wide */
+  word-spacing: -0.28em;
+  text-wrap: balance;
+}
+.meta {
+  display: contents;
+}
+.artist {
+  font-family: var(--font-roc);
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.date {
+  font-family: var(--font-roc);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.bodies {
+  --fade: linear-gradient(
+    transparent 4px,
+    rgb(0 0 0 / 0.2) 14px,
+    #000 32px,
+    #000 calc(100% - 52px),
+    transparent
+  );
+  position: absolute;
+  inset: var(--body-y) 0 0;
+  overflow: hidden;
+  -webkit-mask-image: var(--fade);
+  mask-image: var(--fade);
+}
+.body {
+  position: absolute;
+  left: var(--col-x);
+  top: 0;
+  width: var(--col);
+  padding: 22px 0 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  visibility: hidden;
+  font-family: var(--font-roc-variable);
+  font-variation-settings: "wdth" 94;
+  font-weight: 380;
+  font-size: 17px;
+  line-height: 1.42;
+  text-wrap: pretty;
+  hanging-punctuation: first;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.body a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.reviewer {
+  margin-top: 6px;
+  text-align: right;
+  font-size: 15px;
+}
+/* Tablet held upright: the phone layout with more room. */
+@media (min-width: 768px) {
+  .body {
+    font-size: 20px;
+  }
+  .reviewer {
+    font-size: 17px;
+  }
+  .artist {
+    font-size: 22px;
+  }
+  .date {
+    font-size: 16px;
+  }
+}
+/* Desktop: text on the left, wheel side-on at the right. */
+.root[data-layout="side"] {
+  --read: clamp(15px, 0.35vw + 13.5px, 20px);
+}
+/* Stop short of the wheel, or the text layer lies over its lower half and swallows clicks. */
+.root[data-layout="side"] .bodies {
+  right: auto;
+  width: var(--pad-x);
+}
+.root[data-layout="side"] .body {
+  font-size: var(--read);
+}
+.root[data-layout="side"] .reviewer {
+  font-size: calc(var(--read) - 1px);
+}
+/* One tight group, centred on the cover. Trimming each line to its letters makes that the centre you
+   see, rather than the centre of the line boxes. */
+.root[data-layout="side"] .title {
+  margin-left: calc(var(--cover) * 1.16);
+  gap: calc(var(--cover) * 0.125);
+}
+.root[data-layout="side"] .title h2 {
+  line-height: 0.95;
+  text-box: trim-both cap alphabetic;
+}
+.root[data-layout="side"] .meta {
+  display: block;
+  font-size: clamp(12px, calc(var(--cover) * 0.128), 22px);
+  text-box: trim-both cap alphabetic;
+}
+.root[data-layout="side"] .artist,
+.root[data-layout="side"] .date {
+  font-size: inherit;
+  line-height: 1.35;
+}
