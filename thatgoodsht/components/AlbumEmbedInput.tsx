@@ -7,6 +7,10 @@ import styled from 'styled-components'
  * album, select it, then jump to Apple Music (prefilled search) and paste the
  * album link — the same flow as the blog editor's TrackSearchInput, scoped to
  * the two URLs the album card needs (spotifyUrl + appleMusicUrl).
+ *
+ * If the object also has a `releaseDate` field (Top 50 entries), the date is
+ * filled in from Spotify and the Apple Music link is matched by barcode. Both
+ * stay editable.
  */
 
 const API_URL =
@@ -18,6 +22,7 @@ interface AlbumResult {
   artists: string
   albumArt: string
   spotifyUrl: string
+  releaseDate?: string
 }
 
 type Value = {
@@ -26,10 +31,43 @@ type Value = {
   albumName?: string
   albumArtist?: string
   albumArt?: string
+  releaseDate?: string
 }
+
+/**
+ * Match a Spotify album to Apple Music by barcode: MusicBrainz knows which release a
+ * Spotify link belongs to, and Apple's public lookup finds that release's barcode.
+ */
+async function findAppleMusicUrl(spotifyUrl: string): Promise<string | null> {
+  const params = new URLSearchParams({resource: spotifyUrl, inc: 'release-rels', fmt: 'json'})
+  let res = await fetch(`https://musicbrainz.org/ws/2/url?${params}`)
+  // MusicBrainz answers 503 when it's busy; it usually works a moment later.
+  for (let i = 0; i < 3 && res.status === 503; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    res = await fetch(`https://musicbrainz.org/ws/2/url?${params}`)
+  }
+  if (!res.ok) return null
+  const {relations = []} = await res.json()
+  const barcodes = relations.map((r: any) => r.release?.barcode).filter(Boolean)
+  if (!barcodes.length) return null
+
+  const apple = await fetch(`https://itunes.apple.com/lookup?country=US&upc=${barcodes.join(',')}`)
+  if (!apple.ok) return null
+  const {results = []} = await apple.json()
+  const album = results.find((r: any) => r.collectionType === 'Album')
+  return album?.collectionViewUrl?.split('?')[0] ?? null
+}
+
+const formatDate = (date: string) =>
+  new Date(date).toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
 
 export function AlbumEmbedInput(props: any) {
   const {value, onChange} = props as {value?: Value; onChange: (patch: any) => void}
+  const hasReleaseDate = props.schemaType.fields.some((f: any) => f.name === 'releaseDate')
 
   const [editing, setEditing] = useState(false)
   const [query, setQuery] = useState('')
@@ -43,6 +81,10 @@ export function AlbumEmbedInput(props: any) {
     artist: string
     image: string | null
   } | null>(null)
+  const [matching, setMatching] = useState<'idle' | 'looking' | 'missed'>('idle')
+  // The album a lookup is running for; cleared once its answer is no longer wanted.
+  const matchingUrl = useRef<string | null>(null)
+  const dateRef = useRef<HTMLInputElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   // Debounced Spotify album search.
@@ -98,8 +140,9 @@ export function AlbumEmbedInput(props: any) {
   }, [selected])
 
   const pickAlbum = useCallback(
-    (album: AlbumResult) => {
+    async (album: AlbumResult) => {
       setSelected(album)
+      setEditing(true)
       onChange([
         setIfMissing({}),
         set(album.spotifyUrl, ['spotifyUrl']),
@@ -107,12 +150,34 @@ export function AlbumEmbedInput(props: any) {
         set(album.artists, ['albumArtist']),
         set(album.albumArt, ['albumArt']),
       ])
+      if (!hasReleaseDate) return
+
+      // Don't carry the previous album's link or date over to the new one.
+      setAppleUrl('')
+      onChange([
+        unset(['appleMusicUrl']),
+        album.releaseDate ? set(album.releaseDate, ['releaseDate']) : unset(['releaseDate']),
+      ])
+
+      matchingUrl.current = album.spotifyUrl
+      setMatching('looking')
+      const url = await findAppleMusicUrl(album.spotifyUrl).catch(() => null)
+      if (matchingUrl.current !== album.spotifyUrl) return
+      matchingUrl.current = null
+      setMatching(url ? 'idle' : 'missed')
+      if (url) {
+        setAppleUrl(url)
+        onChange(set(url, ['appleMusicUrl']))
+      }
     },
-    [onChange],
+    [onChange, hasReleaseDate],
   )
 
   const saveApple = useCallback(
     (url: string) => {
+      // A link entered by hand wins over a lookup that's still running.
+      matchingUrl.current = null
+      setMatching('idle')
       setAppleUrl(url)
       const trimmed = url.trim()
       onChange(trimmed ? set(trimmed, ['appleMusicUrl']) : unset(['appleMusicUrl']))
@@ -121,6 +186,8 @@ export function AlbumEmbedInput(props: any) {
   )
 
   const clearAll = useCallback(() => {
+    matchingUrl.current = null
+    setMatching('idle')
     setSelected(null)
     setAppleUrl('')
     setQuery('')
@@ -131,9 +198,20 @@ export function AlbumEmbedInput(props: any) {
 
   const startEditing = useCallback(() => {
     setAppleUrl(value?.appleMusicUrl || '')
-    setSelected(null)
+    // Reopen on the picked album so its date can be corrected without re-searching.
+    setSelected(
+      hasReleaseDate && value?.spotifyUrl
+        ? {
+            id: value.spotifyUrl,
+            name: value.albumName || '',
+            artists: value.albumArtist || '',
+            albumArt: value.albumArt || '',
+            spotifyUrl: value.spotifyUrl,
+          }
+        : null,
+    )
     setEditing(true)
-  }, [value])
+  }, [value, hasReleaseDate])
 
   // ── Saved summary (collapsed): an album card like the search results ──
   if (!editing && (value?.spotifyUrl || value?.appleMusicUrl)) {
@@ -147,6 +225,7 @@ export function AlbumEmbedInput(props: any) {
           <TrackInfo style={{cursor: 'pointer'}} onClick={startEditing}>
             <TrackName>{title}</TrackName>
             <ArtistName>{artist}</ArtistName>
+            {value?.releaseDate && <ArtistName>{formatDate(value.releaseDate)}</ArtistName>}
           </TrackInfo>
           <ButtonRow>
             {value?.spotifyUrl && (
@@ -189,7 +268,14 @@ export function AlbumEmbedInput(props: any) {
         <Input
           ref={searchRef}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            if (selected) {
+              // Typing over a picked album starts a new search; it stays saved until another is picked.
+              setSelected(null)
+              setResults([])
+            }
+          }}
           placeholder="e.g. Pinball II"
           onFocus={() => setEditing(true)}
         />
@@ -215,6 +301,21 @@ export function AlbumEmbedInput(props: any) {
             </ResultRow>
           ))}
         </ResultsList>
+      )}
+
+      {editing && !selected && value?.spotifyUrl && (
+        <ButtonRow>
+          <ActionButton
+            type="button"
+            $variant="secondary"
+            onClick={() => {
+              setQuery('')
+              setEditing(false)
+            }}
+          >
+            Keep {value.albumName || 'current album'}
+          </ActionButton>
+        </ButtonRow>
       )}
 
       {selected && (
@@ -261,12 +362,42 @@ export function AlbumEmbedInput(props: any) {
                 </PasteButton>
               </div>
             </div>
+            {matching === 'looking' && <HelpText>Looking for it on Apple Music…</HelpText>}
+            {matching === 'missed' && (
+              <HelpText>No automatic match. Search Apple Music and paste the link.</HelpText>
+            )}
             {appleUrl && !isValidApple && (
               <HelpText style={{color: '#e74c3c'}}>
                 Link must be an Apple Music album URL (music.apple.com/…/album/…).
               </HelpText>
             )}
           </FieldGroup>
+
+          {hasReleaseDate && (
+            <FieldGroup style={{marginTop: '0.75rem'}}>
+              <FieldLabel>Released</FieldLabel>
+              <div style={{position: 'relative'}}>
+                {/* Native date inputs can't hide the year, so this one only supplies the calendar. */}
+                <HiddenDateInput
+                  ref={dateRef}
+                  type="date"
+                  tabIndex={-1}
+                  aria-hidden
+                  value={value?.releaseDate || ''}
+                  onChange={(e) =>
+                    onChange(
+                      e.target.value
+                        ? set(e.target.value, ['releaseDate'])
+                        : unset(['releaseDate']),
+                    )
+                  }
+                />
+                <DateButton type="button" onClick={() => dateRef.current?.showPicker()}>
+                  {value?.releaseDate ? formatDate(value.releaseDate) : 'Pick a date'}
+                </DateButton>
+              </div>
+            </FieldGroup>
+          )}
 
           <ButtonRow style={{marginTop: '0.5rem'}}>
             <ActionButton
@@ -457,6 +588,31 @@ const Input = styled.input`
   &:focus {
     border: 2px solid #6c5cbe;
   }
+`
+
+const DateButton = styled.button`
+  position: relative;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 1rem;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  &:focus {
+    outline: none;
+    border-color: #6c5cbe;
+  }
+`
+
+const HiddenDateInput = styled.input`
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
 `
 
 const PasteButton = styled.button`

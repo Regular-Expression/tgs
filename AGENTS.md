@@ -60,7 +60,7 @@ width + stroke, switch/Spotify bottom padding, Spotify bottom margin (±), bylin
 translateY (±) + line-height, and a debug-border toggle outlining the three byline pieces.
 
 ### Sanity schema types (`thatgoodsht/schemaTypes/`)
-`posts.ts` (blog; also YouTube interviews via conditional fields) · `sotd.ts` (Song of the Day: audio + datetime) · `albums.ts` (Top 50 yearly features) · `event.ts` · `playlists.ts` · `blockContent.ts` (rich text + Spotify/Apple embeds) · `writer.ts`
+`posts.ts` (blog; also YouTube interviews via conditional fields) · `sotd.ts` (Song of the Day: audio + datetime) · `albums.ts` (Top 50 features, 2024 and 2025) · `yearEndAlbum.ts` (Top 50 of 2026) · `event.ts` · `playlists.ts` · `blockContent.ts` (rich text + Spotify/Apple embeds) · `writer.ts`
 
 ### Shopify product handles
 | Route | Handle |

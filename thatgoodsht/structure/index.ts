@@ -8,6 +8,7 @@ import {
   FaCalendarWeek,
   FaListUl,
   FaYoutube,
+  FaTrophy,
 } from 'react-icons/fa6'
 import {SotdCalendar} from '../components/SotdCalendar'
 import {PlaylistOrder} from '../components/PlaylistOrder'
@@ -45,6 +46,7 @@ export const structure: StructureResolver = (S) =>
               S.documentTypeListItem('post').title('All Posts').icon(FaListUl),
             ]),
         ),
+      S.documentTypeListItem('yearEndAlbum').title('Top 50 of 2026').icon(FaTrophy),
       S.listItem()
         .title('Radio')
         .icon(FaRadio)

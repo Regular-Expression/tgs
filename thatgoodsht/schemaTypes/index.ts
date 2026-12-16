@@ -4,6 +4,7 @@ import {postType} from './posts'
 import {playlistType} from './playlists'
 import {sotdType} from './sotd'
 import {albumType} from './albums'
+import {yearEndAlbumType} from './yearEndAlbum'
 import blockContent from './blockContent'
 
 export const schemaTypes = [
@@ -13,5 +14,6 @@ export const schemaTypes = [
   playlistType,
   sotdType,
   albumType,
+  yearEndAlbumType,
   blockContent,
 ]
