@@ -44,8 +44,10 @@ shows the 2025 `albums` as stand-ins, except in production, where it 404s.
   clears 5.4:1 (`pageColor`).
   Two layouts, picked in `layout()`: `stack` (phone, wheel on top) and `side` (landscape windows, text left,
   wheel side-on at the right). The list loops: each end holds a copy of the other, swapped for the
-  real one at rest (`wrap()`). Scrolling back takes a firmer pull (`NUDGE_BACK`) and lands at the top of
-  the previous review (`landBack()`).
+  real one on landing. Going back takes a firmer pull (`NUDGE_BACK`) and lands at the top of the review.
+  **Never set `scrollTop` while native scrolling is live**: iOS keeps its momentum and writes it back over
+  ours. Once the finger lifts inside a turn, `takeOver()` switches native scroll off, plays the turn by
+  moving `v`, and `land()` sets the real position before switching it back on.
 - **`WheelReviews.tsx`** — renders every review once as a layer; `blink` toggles the idle rim lights.
 
 ### Blog byline + reader background switch (`blog/[...slug]`)

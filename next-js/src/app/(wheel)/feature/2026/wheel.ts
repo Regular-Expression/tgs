@@ -13,6 +13,7 @@ export type Review = {
 
 type RGB = [number, number, number];
 type Name = { lines: { words: { text: string; w: number }[]; w: number }[]; px: number };
+type Glide = { from: number; to: number; t0: number; ms: number; land: () => void };
 type Drag = { at: number; v: number; t: number };
 
 const SLOTS = 20;
@@ -28,6 +29,7 @@ const TURN = 320; // px of scroll for one turn of the wheel
 // firmer pull, so reaching the top of a review doesn't tip you out of it.
 const NUDGE_ON = 24;
 const NUDGE_BACK = 80;
+const CARRY = 130; // ms of a flick's speed that counts toward the pull above
 
 const DARK = "#3D3564";
 const PURPLE = "#6c5cbe";
@@ -88,7 +90,6 @@ export class Wheel {
   private spin = false; // the wheel is being thrown; otherwise the page scroll drives everything
   private lap = 0;
   private v = 0; // smoothed scroll position
-  private dir = 1;
   private end = 0;
   private starts: number[] = [];
   private reads: number[] = [];
@@ -97,8 +98,18 @@ export class Wheel {
   private seen = 0; // where `v` was last frame
   private back: number | null = null; // album being turned back to, shown from its top
   private touching = false;
-  private hold = false; // swallow the rest of an upward flick once it has gone back one album
-  private gliding = 0;
+  private touchAlbum = 0; // album under the finger when it went down
+  private speed = 0; // native scroll speed, px/ms
+  private lastMove = 0;
+  private lastTop = 0;
+  private lastWheel = 0;
+  private hold = 0; // ignore what's left of a trackpad flick until this time
+  // While a turn plays itself, native scrolling is off and `v` is ours. iOS keeps its own momentum
+  // running and writes it over any scroll position we set, so the two must never run together.
+  private frozen = false;
+  private glide: Glide | null = null;
+  private guard = { top: 0, until: 0 };
+  private thawTimer: ReturnType<typeof setTimeout> | undefined;
   private beat = 0;
   private col: RGB | null = null;
   private colKey = "";
@@ -173,6 +184,7 @@ export class Wheel {
     cancelAnimationFrame(this.loopRaf);
     clearTimeout(this.idle);
     clearTimeout(this.urlTimer);
+    clearTimeout(this.thawTimer);
   }
 
   shuffle() {
@@ -206,6 +218,7 @@ export class Wheel {
     const w = this.root.clientWidth;
     const h = this.root.clientHeight;
     if (!w || !h) return;
+    this.glide?.land();
     // Where the reader is, as a distance into (or past the end of) the current review, so that
     // measuring again never moves them: late fonts or a resize can land mid-scroll.
     const place = this.starts.length ? this.at(this.page.scrollTop) : { i: album, read: 0, past: 0 };
@@ -326,47 +339,81 @@ export class Wheel {
     };
   }
 
-  /** Move the scroll to another spot without the reader seeing a jump. */
-  private jump(to: number, lap = this.lap) {
-    this.gliding = 0;
-    this.lap = lap;
-    this.page.scrollTop = to;
-    this.v = this.seen = this.page.scrollTop;
+  private freeze() {
+    clearTimeout(this.thawTimer);
+    this.frozen = true;
+    this.page.style.overflowY = "hidden"; // also the one thing that stops iOS momentum dead
   }
 
-  /** Arrived at an album by scrolling back: carry on from the top of its review, not the end. */
-  private landBack(i: number) {
+  /**
+   * Come to rest on album i, `offset` px into its scroll, with all momentum gone. Looped copies and
+   * reviews reached by going back are swapped for the real spot here, while nothing else is moving.
+   */
+  private land(i: number, offset: number) {
     const n = this.reviews.length;
+    this.freeze();
+    this.glide = null;
     this.back = null;
-    this.hold = true;
-    this.jump(this.starts[mod(i, n)], this.lap + Math.floor(i / n));
+    this.speed = 0;
+    this.lap += Math.floor(i / n);
+    const top = Math.round(this.starts[mod(i, n)] + offset);
+    this.page.scrollTop = top;
+    this.v = this.seen = this.lastTop = top;
+    this.hold = performance.now() + 900;
+    this.thawTimer = setTimeout(() => {
+      this.page.scrollTop = top;
+      this.page.style.overflowY = "";
+      this.frozen = false;
+      this.guard = { top, until: performance.now() + 300 };
+    }, 60);
+    this.wake();
   }
 
-  /** Resting on the looped copy of the first album: swap it for the real one. */
-  private wrap() {
-    const n = this.reviews.length;
+  /**
+   * The reader has let go partway through a turn: stop the native scroll and play the rest. A turn
+   * carries on if it was pulled (or flicked) far enough, otherwise it springs back.
+   */
+  private takeOver() {
     const { i, t } = this.at(this.page.scrollTop);
-    if (this.spin || t > 0 || i < n) return;
-    this.jump(this.starts[0] + this.page.scrollTop - this.end, this.lap + 1);
+    if (this.spin || this.frozen || t <= 0) return;
+    const { back, goes } = this.pull(i, t);
+    const ahead = back ? !goes : goes;
+    const end = this.readOf(i) + REST;
+    // Springing back to the end of a review keeps its end; going back to one starts at its top.
+    if (ahead) this.glideTo(this.from(i + 1), () => this.land(i + 1, 0));
+    else this.glideTo(this.from(i) + end, () => this.land(i, back ? 0 : end));
+  }
+
+  private glideTo(to: number, land: () => void) {
+    const from = this.v;
+    const ms = this.still.matches ? 1 : clamp((520 * Math.abs(to - from)) / TURN, 200, 600);
+    this.freeze();
+    this.glide = { from, to, t0: performance.now(), ms, land };
     this.wake();
+  }
+
+  /** Which way the turn after album i is being pulled, and whether that's hard enough. */
+  private pull(i: number, t: number, speed = this.speed) {
+    const back = this.cameBack(i);
+    const depth = back ? (1 - t) * TURN - speed * CARRY : t * TURN + speed * CARRY;
+    return { back, goes: depth > (back ? NUDGE_BACK : NUDGE_ON) };
+  }
+
+  /** Whether album i is being reached from the one after it. `v` trails the native scroll a little. */
+  private cameBack(i: number) {
+    return this.back === i || this.v >= this.from(i + 1) - 0.5;
   }
 
   /** Follow the scroll, noticing when it crosses back into an earlier album. */
   private follow() {
-    const spot = this.at(this.v);
-    const { i, t } = spot;
+    const { i, t, past } = this.at(this.v);
     if (this.seen >= this.from(i + 1) && this.v < this.seen) this.back = i;
     else if (this.back !== i) this.back = null;
     this.seen = this.v;
-    if (this.back === i && t === 0) {
-      spot.read = 0;
-      // Moving the scroll under a finger fights the browser, so wait for it to lift.
-      if (!this.touching) {
-        this.landBack(i);
-        return this.at(this.v);
-      }
-    }
-    return spot;
+    // Moving the scroll under a finger fights the browser, so that waits for it to lift.
+    if (this.frozen || this.touching) return;
+    if (this.back === i && t === 0) this.land(i, 0);
+    else if (i >= this.reviews.length) this.land(i, past);
   }
 
   // ---- input ----------------------------------------------------------------
@@ -374,23 +421,27 @@ export class Wheel {
   private listen() {
     const { page, pad } = this;
     const { signal } = this.off;
-    let lastWheel = 0;
-    let lastTop = page.scrollTop;
     // Up is next. The phone wheel also takes sideways swipes.
     const along = (e: PointerEvent) => e.clientY + (this.side ? 0 : e.clientX);
-    const rest = () => {
-      clearTimeout(this.idle);
-      this.idle = setTimeout(() => this.finishTurn(), 150);
-    };
 
     page.addEventListener(
       "scroll",
       () => {
-        if (this.spin) return;
-        if (page.scrollTop !== lastTop) this.dir = page.scrollTop > lastTop ? 1 : -1;
-        lastTop = page.scrollTop;
+        if (this.spin || this.frozen) return;
+        const now = performance.now();
+        const top = page.scrollTop;
+        // A last write from momentum that was already in flight when we landed: put it back.
+        if (now < this.guard.until && !this.touching && this.lastWheel < this.guard.until - 300) {
+          if (Math.abs(top - this.guard.top) > 1) page.scrollTop = this.guard.top;
+          return;
+        }
         clearTimeout(this.idle);
-        if (!this.gliding && !this.touching) rest();
+        if (!this.touching) {
+          this.idle = setTimeout(() => {
+            this.speed = 0;
+            this.takeOver();
+          }, 150);
+        }
         this.wake();
       },
       { passive: true, signal },
@@ -399,25 +450,48 @@ export class Wheel {
       "touchstart",
       () => {
         this.touching = true;
-        this.gliding = 0;
+        this.speed = 0;
+        this.touchAlbum = this.at(page.scrollTop).i;
         clearTimeout(this.idle);
       },
       { passive: true, signal },
     );
     for (const end of ["touchend", "touchcancel"] as const) {
-      page.addEventListener(end, () => ((this.touching = false), rest(), this.wake()), { passive: true, signal });
+      page.addEventListener(
+        end,
+        () => {
+          this.touching = false;
+          if (this.spin || this.frozen) return;
+          if (performance.now() - this.lastMove > 60) this.speed = 0;
+          const { i, t, read, past } = this.at(page.scrollTop);
+          if (t > 0) this.takeOver();
+          // Dragged clean through a turn: stop here rather than flying on into the review.
+          else if (i !== this.touchAlbum) {
+            if (this.cameBack(i)) this.glideTo(this.from(i) + this.readOf(i) + REST, () => this.land(i, 0));
+            else this.glideTo(page.scrollTop, () => this.land(i, read + past));
+          }
+          this.wake();
+        },
+        { passive: true, signal },
+      );
     }
 
+    let tail = 0; // how big recent wheel steps were
+    let stamp = 0; // when the last one left the trackpad, which a busy page can't delay
     // Over the review, scrolling is the page's own. Over the wheel, it flips album to album.
     page.addEventListener(
       "wheel",
       (e) => {
         const over = pad.contains(e.target as Node);
-        if (e.timeStamp - lastWheel > 160) this.hold = false;
-        lastWheel = e.timeStamp;
+        const now = performance.now();
+        const size = Math.abs(e.deltaY);
+        // After a landing, swallow the flick that caused it. A pause or a fresh push ends that.
+        if (e.timeStamp - stamp > 160 || size > tail * 1.5 + 6) this.hold = 0;
+        tail = 0.7 * tail + 0.3 * size;
+        stamp = e.timeStamp;
+        this.lastWheel = now;
         if (!over && !this.spin) {
-          if (this.hold && e.deltaY < 0) e.preventDefault();
-          else this.gliding = 0;
+          if (this.frozen || now < this.hold) e.preventDefault();
           return;
         }
         e.preventDefault();
@@ -474,37 +548,14 @@ export class Wheel {
     }
   }
 
-  /** Let go partway through a turn, either way, and it carries on gently the way it was going. */
-  private finishTurn() {
-    const from = this.page.scrollTop;
-    const { i, t } = this.at(from);
-    if (this.spin) return;
-    if (t <= 0) return this.wrap();
-    const on = this.dir < 0 ? t > 1 - NUDGE_BACK / TURN : t > NUDGE_ON / TURN;
-    const to = on ? this.from(i + 1) : this.from(i) + this.readOf(i) + REST;
-    const id = (this.gliding = performance.now());
-    const ms = this.still.matches ? 1 : 260 + (340 * Math.abs(to - from)) / TURN;
-    const go = () => {
-      if (this.gliding !== id || this.off.signal.aborted) return;
-      const p = Math.min(1, (performance.now() - id) / ms);
-      this.page.scrollTop = from + (to - from) * (1 - (1 - p) ** 3);
-      if (p < 1) requestAnimationFrame(go);
-      else {
-        this.gliding = 0;
-        this.wrap();
-      }
-    };
-    requestAnimationFrame(go);
-  }
-
   private grab() {
     if (this.spin) return;
     const { i, read } = this.at(this.v);
     this.held = { i: mod(i, this.reviews.length), read };
+    this.freeze();
+    this.glide = null;
     this.spin = true;
-    this.gliding = 0;
     this.target = this.pos;
-    this.page.style.overflowY = "hidden";
   }
 
   private settle() {
@@ -518,9 +569,7 @@ export class Wheel {
     const i = mod(this.target, n);
     this.lap = Math.floor(this.target / n);
     this.spin = false;
-    this.page.style.overflowY = "";
-    this.back = null;
-    this.jump(this.starts[i] + (i === this.held.i ? this.held.read : 0));
+    this.land(i, i === this.held.i ? this.held.read : 0);
   }
 
   // ---- motion ---------------------------------------------------------------
@@ -533,6 +582,7 @@ export class Wheel {
     this.raf = 0;
     // h: frames elapsed at 60fps, so the wheel weighs the same on every screen
     const h = clamp(this.last ? (now - this.last) / 16.67 : 1, 0.1, 6);
+    const moving = this.last > 0;
     this.last = now;
     const still = this.still.matches;
     const step = (e: number) => (still ? 1 : 1 - (1 - e) ** h);
@@ -549,12 +599,31 @@ export class Wheel {
       if (this.pos === this.target && Number.isInteger(this.pos) && !this.drag) this.release();
       busy = this.pos !== this.target;
     } else {
-      const top = this.page.scrollTop;
-      const gap = top - this.v;
-      this.v = Math.abs(gap) < 0.3 ? top : this.v + gap * step(0.3);
-      const { i, t } = this.follow();
+      if (this.glide) {
+        const { from, to, t0, ms, land } = this.glide;
+        const p = clamp((now - t0) / ms, 0, 1);
+        this.v = from + (to - from) * (1 - (1 - p) ** 3);
+        this.follow();
+        if (p === 1) land();
+      } else if (!this.frozen) {
+        const top = this.page.scrollTop;
+        if (top !== this.lastTop) {
+          this.speed = moving ? 0.5 * this.speed + (0.5 * (top - this.lastTop)) / (h * 16.67) : 0;
+          this.lastTop = top;
+          this.lastMove = performance.now();
+        }
+        const gap = top - this.v;
+        this.v = Math.abs(gap) < 0.3 ? top : this.v + gap * step(0.3);
+        this.follow();
+        // Momentum (or a key) has run into a turn with no finger down. A trackpad may still be
+        // pulling, so there the turn has to be pulled far enough first.
+        const { i, t } = this.at(top);
+        const pulling = now - this.lastWheel < 140;
+        if (t > 0 && !this.touching && (!pulling || this.pull(i, t, 0).goes)) this.takeOver();
+      }
+      const { i, t } = this.at(this.v);
       this.pos = this.lap * this.reviews.length + i + ease01(t);
-      busy = this.v !== this.page.scrollTop;
+      busy = !!this.glide || (!this.frozen && this.v !== this.page.scrollTop);
     }
 
     this.vel = (this.pos - before) / h;
