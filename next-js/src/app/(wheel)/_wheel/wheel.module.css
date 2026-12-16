@@ -13,6 +13,10 @@ html:has(.root) {
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* The site's gradient would show under Safari's address bar, where the page runs on past 100dvh. */
+html:has(.root) main {
+  background: none;
+}
 .page {
   position: absolute;
   inset: 0;
