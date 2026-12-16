@@ -185,6 +185,11 @@
 .root[data-layout="side"] {
   --read: clamp(15px, 0.35vw + 13.5px, 20px);
 }
+/* Stop short of the wheel, or the text layer lies over its lower half and swallows clicks. */
+.root[data-layout="side"] .bodies {
+  right: auto;
+  width: var(--pad-x);
+}
 .root[data-layout="side"] .body {
   font-size: var(--read);
 }
