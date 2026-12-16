@@ -51,6 +51,7 @@ export async function GET(request: NextRequest) {
         artists: album.artists.map((a: any) => a.name).join(", "),
         albumArt: album.images?.[0]?.url || "",
         spotifyUrl: album.external_urls?.spotify || "",
+        releaseDate: album.release_date_precision === "day" ? album.release_date : "",
       }));
     } else {
       tracks = (data.tracks?.items || []).map((track: any) => ({
