@@ -42,6 +42,9 @@ shows the 2025 `albums` as stand-ins, except in production, where it 404s.
   album + how far through its text or turn (`at()`); throwing the wheel or shuffling takes over
   (`spin`) and hands back on landing. The page colour comes from the cover, darkened until white text
   clears 5.4:1 (`pageColor`).
+  Two layouts, picked in `layout()`: `stack` (phone, wheel on top) and `side` (landscape windows, text left,
+  wheel side-on at the right). The list loops: each end holds a copy of the other, swapped for the
+  real one at rest (`wrap()`).
 - **`WheelReviews.tsx`** — renders every review once as a layer; `blink` toggles the idle rim lights.
 
 ### Blog byline + reader background switch (`blog/[...slug]`)

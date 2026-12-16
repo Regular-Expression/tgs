@@ -35,8 +35,8 @@
 }
 .pad {
   position: absolute;
-  inset: 0 0 auto;
-  height: var(--pad);
+  inset: 0 0 auto var(--pad-x);
+  height: var(--pad-h);
   touch-action: none;
   user-select: none;
   cursor: grab;
@@ -46,7 +46,7 @@
 }
 .shuffle {
   position: absolute;
-  left: 50%;
+  left: calc(var(--hub-x) - var(--pad-x));
   top: var(--hub-y);
   width: var(--hub);
   height: var(--hub);
@@ -75,11 +75,10 @@
 
 .heads {
   position: absolute;
-  left: 50%;
+  left: var(--col-x);
   top: var(--head-y);
   width: var(--col);
   height: var(--cover);
-  transform: translateX(-50%);
 }
 .head {
   position: absolute;
@@ -140,10 +139,9 @@
 }
 .body {
   position: absolute;
-  left: 50%;
+  left: var(--col-x);
   top: 0;
   width: var(--col);
-  margin-left: calc(var(--col) / -2);
   padding: 22px 0 56px;
   display: flex;
   flex-direction: column;
@@ -168,6 +166,7 @@
   text-align: right;
   font-size: 15px;
 }
+/* Tablet held upright: the phone layout with more room. */
 @media (min-width: 768px) {
   .body {
     font-size: 20px;
@@ -181,4 +180,24 @@
   .date {
     font-size: 16px;
   }
+}
+/* Desktop: text on the left, wheel side-on at the right. */
+.root[data-layout="side"] {
+  --read: clamp(15px, 0.35vw + 13.5px, 20px);
+}
+.root[data-layout="side"] .body {
+  font-size: var(--read);
+}
+.root[data-layout="side"] .reviewer {
+  font-size: calc(var(--read) - 1px);
+}
+.root[data-layout="side"] .album {
+  font-size: clamp(14px, calc(var(--cover) * 0.175), 30px);
+}
+.root[data-layout="side"] .date {
+  font-size: clamp(12px, calc(var(--cover) * 0.12), 20px);
+}
+.root[data-layout="side"] .title {
+  margin-left: calc(var(--cover) + 20px);
+  gap: 7px;
 }

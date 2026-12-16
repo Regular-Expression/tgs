@@ -17,21 +17,19 @@ type Drag = { at: number; v: number; t: number };
 
 const SLOTS = 20;
 const STEP = (Math.PI * 2) / SLOTS;
-// The wheel is drawn in its own units; `k` scales them to the screen.
-const CY = 36;
+// The wheel is drawn in its own units around its hub; `k` scales them to the screen. It's drawn with
+// the pointer at the bottom, then the whole thing is turned a quarter for the side-on desktop layout.
 const R = 262;
 const HUB = 42;
-const COVER = 106;
 const RIM_COVER = 34; // how far outside the rim the covers hang
-const COVER_BUNCH = 0.9; // covers sit a touch closer than their wedges, to stay on a phone screen
-const HEAD_Y = 372; // top of the current cover
 const REST = 70; // px of scroll spent at the end of a review before the wheel moves
 const TURN = 320; // px of scroll for one turn of the wheel
+const NUDGE = 24; // px into a turn before letting go carries on rather than springs back
 
 const DARK = "#3D3564";
 const PURPLE = "#6c5cbe";
-const PINK = "#ed9df9";
-const LILAC = "#c9a2ee";
+// Unpicked wedges: brand purple and a deepened brand pink, both dark enough for white names
+const WEDGES = ["#9c4bb3", "#6c5cbe"];
 const FONT = "TGS Bitcount Wheel";
 const NAME_OUTER = 234; // where names meet the rim
 const NAME_LEADING = 0.92;
@@ -88,6 +86,7 @@ export class Wheel {
   private lap = 0;
   private v = 0; // smoothed scroll position
   private dir = 1;
+  private end = 0;
   private starts: number[] = [];
   private reads: number[] = [];
   private held = { i: -1, read: 0 };
@@ -99,8 +98,10 @@ export class Wheel {
 
   private k = 1;
   private w = 0;
-  private cx = 195;
-  private slotX = 76;
+  private side = false; // wide screens: text on the left, wheel side-on at the right
+  private hub = { x: 195, y: 36 }; // units
+  private slot = { x: 76, y: 425, size: 106 }; // where the current cover rests, units
+  private room = { before: 195, after: 195, behind: 36 }; // hub to the screen edges, units
   private window = 360;
 
   private raf = 0;
@@ -125,7 +126,7 @@ export class Wheel {
   constructor(
     private root: HTMLElement,
     private reviews: Review[],
-    start: number,
+    private start: number,
     private blink: boolean,
   ) {
     const el = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
@@ -202,46 +203,80 @@ export class Wheel {
     // measuring again never moves them: late fonts or a resize can land mid-scroll.
     const place = this.starts.length ? this.at(this.page.scrollTop) : { i: album, read: 0, past: 0 };
     this.w = w;
-    this.k = clamp(Math.min(w / 390, h / 844), 0.82, 1.2);
+    this.side = w >= 640 && w / h > 1.1;
+    this.root.dataset.layout = this.side ? "side" : "stack";
+
+    // Everything here is in px. Both layouts are measured from the Figma frames (390 and 1280 wide).
+    let hubX, hubY, col, colX, headY, cover, bodyY, artist: number;
+    if (this.side) {
+      const s = Math.min(w / 1280, h / 832);
+      this.k = (517 / R) * s;
+      hubX = w - 85 * s;
+      hubY = h * 0.453;
+      const free = hubX - (R + 50) * this.k; // left of the pointer
+      col = Math.min(free - 2 * clamp(43 * s, 24, 60), 620);
+      colX = (free - col) / 2;
+      cover = 149 * clamp(s, 0.55, 1.2);
+      headY = Math.max(64, h * 0.125);
+      bodyY = headY + cover + 8;
+      artist = 50 * clamp(s, 0.6, 1.2);
+    } else {
+      this.k = clamp(Math.min(w / 390, h / 844), 0.82, 1.2);
+      hubX = w / 2;
+      hubY = 36 * this.k;
+      col = Math.min(w - 44, 640);
+      colX = (w - col) / 2;
+      cover = 106 * this.k;
+      headY = 372 * this.k;
+      bodyY = headY + cover + 6 * this.k;
+      artist = 38 * this.k;
+    }
     const { k } = this;
-    this.cx = w / 2 / k;
-    const col = Math.min(w - 44, 640);
-    const cover = COVER * k;
-    this.slotX = ((w - col) / 2 + cover / 2) / k;
-    const bodyY = (HEAD_Y + COVER + 6) * k;
+    this.hub = { x: hubX / k, y: hubY / k };
+    this.slot = { x: (colX + cover / 2) / k, y: (headY + cover / 2) / k, size: cover / k };
+    this.room = this.side
+      ? { before: hubY / k, after: (h - hubY) / k, behind: (w - hubX) / k }
+      : { before: hubX / k, after: hubX / k, behind: hubY / k };
 
     const set = (name: string, px: number) => this.root.style.setProperty(`--${name}`, `${px.toFixed(1)}px`);
-    set("pad", (R + CY + 58) * k);
+    const reach = (R + 58) * k;
+    set("pad-x", this.side ? hubX - reach : 0);
+    set("pad-h", this.side ? h : hubY + reach);
     set("hub", HUB * 2 * k);
-    set("hub-y", CY * k);
-    set("head-y", HEAD_Y * k);
+    set("hub-x", hubX);
+    set("hub-y", hubY);
+    set("head-y", headY);
     set("cover", cover);
     set("col", col);
+    set("col-x", colX);
     set("body-y", bodyY);
 
-    const dpr = Math.min(devicePixelRatio || 1, 3);
-    const ch = Math.round(560 * k);
+    const dpr = Math.min(devicePixelRatio || 1, this.side ? 2 : 3);
+    const ch = this.side ? h : Math.round(560 * k);
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(ch * dpr);
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${ch}px`;
 
-    for (const head of this.heads.children) this.fitTitle(head as HTMLElement, cover, k);
+    for (const head of this.heads.children) this.fitTitle(head as HTMLElement, cover, artist);
     const measured = this.starts.length > 0;
     this.window = h - bodyY;
-    let y = 0;
+    // The list loops: the end of the last review sits above the first one, and the start of the
+    // first sits below the last. Resting on either copy swaps it for the real thing (see `wrap`).
+    let y = REST + TURN;
     this.reviews.forEach((_, i) => {
       const body = this.bodies.children[i] as HTMLElement;
       this.starts[i] = y;
       this.reads[i] = Math.max(0, Math.ceil(body.offsetHeight - this.window));
       y += this.reads[i] + REST + TURN;
     });
-    this.track.style.height = `${y - TURN + h}px`;
+    this.end = y;
+    this.track.style.height = `${y + REST + h}px`;
     if (!this.spin) {
       const { i, past } = place;
-      const read = past > 0 ? this.reads[i] : Math.min(place.read, this.reads[i]);
+      const read = past > 0 ? this.readOf(i) : Math.min(place.read, this.readOf(i));
       const behind = this.page.scrollTop - this.v;
-      const to = this.starts[i] + read + past;
+      const to = this.from(i) + read + past;
       if (Math.abs(to - this.page.scrollTop) > 0.5) this.page.scrollTop = to;
       this.v = this.page.scrollTop - (measured ? behind : 0);
     }
@@ -249,28 +284,52 @@ export class Wheel {
   }
 
   /** Biggest artist name that keeps the whole title within the height of the cover. */
-  private fitTitle(head: HTMLElement, height: number, k: number) {
+  private fitTitle(head: HTMLElement, height: number, max: number) {
     const title = head.lastElementChild as HTMLElement;
     const artist = title.firstElementChild as HTMLElement;
-    for (let px = Math.round(38 * k); px >= 18; px--) {
+    for (let px = Math.round(max); px >= 18; px--) {
       artist.style.fontSize = `${px}px`;
       const oneLine = artist.offsetHeight < px * 1.5;
-      if (title.offsetHeight <= height && artist.scrollWidth <= artist.clientWidth && (oneLine || px <= 27 * k)) break;
+      if (title.offsetHeight <= height && artist.scrollWidth <= artist.clientWidth && (oneLine || px <= max * 0.71)) break;
     }
+  }
+
+  private readOf(i: number) {
+    return this.reads[mod(i, this.reviews.length)];
+  }
+
+  /** Where album i starts in the scroll. -1 and n are the looped copies at either end. */
+  private from(i: number) {
+    if (i < 0) return -this.readOf(i);
+    return i < this.starts.length ? this.starts[i] : this.end;
   }
 
   /** Scroll position -> which album, how far into its review, how far through the turn. */
   private at(v: number) {
-    const last = this.reviews.length - 1;
-    let i = 0;
-    while (i < last && this.starts[i + 1] <= v) i++;
-    const u = v - this.starts[i];
+    const n = this.reviews.length;
+    let i = -1;
+    while (i < n && this.from(i + 1) <= v) i++;
+    const read = this.readOf(i);
+    const u = v - this.from(i);
     return {
       i,
-      read: clamp(u, 0, this.reads[i]),
-      past: Math.max(0, u - this.reads[i]),
-      t: i < last ? Math.max(0, (u - this.reads[i] - REST) / TURN) : 0,
+      read: clamp(u, 0, read),
+      past: Math.max(0, u - read),
+      t: i < n ? Math.max(0, (u - read - REST) / TURN) : 0,
     };
+  }
+
+  /** Resting on a looped copy: move to the real album. It looks identical, so nothing jumps. */
+  private wrap() {
+    const n = this.reviews.length;
+    const { i, t } = this.at(this.page.scrollTop);
+    if (this.spin || t > 0 || (i >= 0 && i < n)) return;
+    const way = i < 0 ? 1 : -1;
+    const shift = this.from(i + way * n) - this.from(i);
+    this.lap -= way;
+    this.page.scrollTop += shift;
+    this.v = this.page.scrollTop;
+    this.wake();
   }
 
   // ---- input ----------------------------------------------------------------
@@ -280,6 +339,8 @@ export class Wheel {
     const { signal } = this.off;
     let touching = false;
     let lastTop = page.scrollTop;
+    // Up is next. The phone wheel also takes sideways swipes.
+    const along = (e: PointerEvent) => e.clientY + (this.side ? 0 : e.clientX);
     const rest = () => {
       clearTimeout(this.idle);
       this.idle = setTimeout(() => this.finishTurn(), 150);
@@ -336,7 +397,7 @@ export class Wheel {
       (e) => {
         if ((e.target as Element).closest("button, a")) return;
         clearTimeout(this.idle);
-        this.drag = { at: e.clientX + e.clientY, v: 0, t: e.timeStamp };
+        this.drag = { at: along(e), v: 0, t: e.timeStamp };
         pad.setPointerCapture(e.pointerId);
       },
       { signal },
@@ -346,7 +407,7 @@ export class Wheel {
       (e) => {
         if (!this.drag) return;
         this.grab();
-        const at = e.clientX + e.clientY;
+        const at = along(e);
         const d = (this.drag.at - at) / (R * this.k * STEP * 0.8);
         const dt = Math.max(1, e.timeStamp - this.drag.t);
         this.drag = { at, v: 0.6 * this.drag.v + (0.4 * d) / dt, t: e.timeStamp };
@@ -373,13 +434,14 @@ export class Wheel {
     }
   }
 
-  /** Let go halfway through a turn and it carries on gently the way it was going. */
+  /** Let go partway through a turn, either way, and it carries on gently the way it was going. */
   private finishTurn() {
     const from = this.page.scrollTop;
     const { i, t } = this.at(from);
-    if (this.spin || t <= 0) return;
-    const on = this.dir < 0 ? t > 0.7 : t > 0.3;
-    const to = on ? this.starts[i + 1] : this.starts[i] + this.reads[i] + REST;
+    if (this.spin) return;
+    if (t <= 0) return this.wrap();
+    const on = this.dir < 0 ? t > 1 - NUDGE / TURN : t > NUDGE / TURN;
+    const to = on ? this.from(i + 1) : this.from(i) + this.readOf(i) + REST;
     const id = (this.gliding = performance.now());
     const ms = this.still.matches ? 1 : 260 + (340 * Math.abs(to - from)) / TURN;
     const go = () => {
@@ -387,7 +449,10 @@ export class Wheel {
       const p = Math.min(1, (performance.now() - id) / ms);
       this.page.scrollTop = from + (to - from) * (1 - (1 - p) ** 3);
       if (p < 1) requestAnimationFrame(go);
-      else this.gliding = 0;
+      else {
+        this.gliding = 0;
+        this.wrap();
+      }
     };
     requestAnimationFrame(go);
   }
@@ -395,7 +460,7 @@ export class Wheel {
   private grab() {
     if (this.spin) return;
     const { i, read } = this.at(this.v);
-    this.held = { i, read };
+    this.held = { i: mod(i, this.reviews.length), read };
     this.spin = true;
     this.gliding = 0;
     this.target = this.pos;
@@ -472,7 +537,9 @@ export class Wheel {
     this.urlTimer = setTimeout(() => {
       const { slug, album } = this.reviews[this.current()];
       const path = `/feature/2026/${slug}`;
-      if (this.spin || location.pathname === path) return;
+      // leave the bare /feature/2026 alone until the reader actually moves on
+      const untouched = location.pathname === "/feature/2026" && this.current() === this.start;
+      if (this.spin || untouched || location.pathname === path) return;
       history.replaceState(history.state, "", path);
       document.title = `That Good Sh*t: ${album}`;
     }, 400);
@@ -484,16 +551,26 @@ export class Wheel {
     const c = this.canvas.getContext("2d");
     if (!c || !this.w) return;
     const s = (this.canvas.width / this.w) * this.k;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, this.canvas.width, this.canvas.height);
     c.setTransform(s, 0, 0, s, 0, 0);
-    c.clearRect(0, 0, this.w / this.k, 560);
+    c.translate(this.hub.x, this.hub.y); // the hub is the origin from here on
     c.lineJoin = c.lineCap = "round";
     c.strokeStyle = "#000";
+    c.save();
+    if (this.side) c.rotate(Math.PI / 2);
     this.drawWheel(c);
     this.drawNames(c);
+    c.restore();
     this.drawHub(c);
     this.drawCovers(c);
     this.drawPointer(c);
     this.placeText();
+  }
+
+  /** Outlines grow more slowly than the wheel, so a big desktop wheel isn't drawn in marker. */
+  private line(units: number) {
+    return units / Math.max(1, this.k) ** 0.45;
   }
 
   private rimPath(c: CanvasRenderingContext2D, r: number) {
@@ -501,13 +578,13 @@ export class Wheel {
     for (let s = 0; s <= 96; s++) {
       const a = (s / 96) * Math.PI * 2 - this.pos * STEP;
       const q = r + wobble((s % 96) + 3) * 1.1;
-      c.lineTo(this.cx + Math.sin(a) * q, CY + Math.cos(a) * q);
+      c.lineTo(Math.sin(a) * q, Math.cos(a) * q);
     }
     c.closePath();
   }
 
   private drawWheel(c: CanvasRenderingContext2D) {
-    const { cx, pos } = this;
+    const { pos } = this;
     c.save();
     c.shadowColor = "rgba(20,12,44,0.5)";
     c.shadowBlur = 36 * this.k;
@@ -519,7 +596,7 @@ export class Wheel {
     this.rimPath(c, R + 8);
     c.fillStyle = PURPLE;
     c.fill();
-    c.lineWidth = 3.5;
+    c.lineWidth = this.line(3.5);
     c.stroke();
 
     const near = Math.round(pos);
@@ -530,15 +607,15 @@ export class Wheel {
       const a0 = (i - 0.5 - pos) * STEP + wobble(s) * 0.008;
       const a1 = (i + 0.5 - pos) * STEP + wobble((s + 1) % SLOTS) * 0.008;
       c.beginPath();
-      c.moveTo(cx, CY);
+      c.moveTo(0, 0);
       for (let t = 0; t <= 8; t++) {
         const a = a0 + ((a1 - a0) * t) / 8;
-        c.lineTo(cx + Math.sin(a) * (R - 8), CY + Math.cos(a) * (R - 8));
+        c.lineTo(Math.sin(a) * (R - 8), Math.cos(a) * (R - 8));
       }
       c.closePath();
-      c.fillStyle = n === 0 ? "#fff" : mod(i, 2) ? LILAC : PINK;
+      c.fillStyle = n === 0 ? "#fff" : WEDGES[mod(i, 2)];
       c.fill();
-      c.lineWidth = 2.5;
+      c.lineWidth = this.line(2.5);
       c.stroke();
     }
 
@@ -546,8 +623,8 @@ export class Wheel {
     const beat = Math.floor(pos * 6) + this.beat;
     for (let n = 0; n < SLOTS * 3; n++) {
       const a = (n / 3 - 0.5 - pos) * STEP;
-      const y = CY + Math.cos(a) * R;
-      if (y < -10) continue;
+      const y = Math.cos(a) * R;
+      if (y < -this.room.behind - 10) continue;
       const lit = mod(n + beat, 3) === 0;
       c.save();
       if (lit) {
@@ -555,7 +632,7 @@ export class Wheel {
         c.shadowBlur = 20;
       }
       c.beginPath();
-      c.arc(cx + Math.sin(a) * R, y, lit ? 4.2 : 3, 0, 7);
+      c.arc(Math.sin(a) * R, y, lit ? 4.2 : 3, 0, 7);
       c.fillStyle = lit ? "#fff" : "#43368a";
       c.fill();
       c.restore();
@@ -600,24 +677,24 @@ export class Wheel {
     const near = Math.round(this.pos);
     c.textBaseline = "alphabetic";
     c.textAlign = "left";
-    c.fillStyle = c.strokeStyle = "#000";
     for (let n = -7; n <= 7; n++) {
       const o = near + n - this.pos;
       const name = this.reviews[mod(near + n, this.reviews.length)].album;
       const { lines, px } = this.fitName(c, name, n === 0 ? 27 : 23);
-      // The left half reads in toward the hub and the right half reads out, so nothing hangs
-      // upside down. Names fade through the swap as they cross the pointer.
-      const flip = o > 0.5;
-      // Upper wedges run off the screen, so slide their names in toward the hub while there's room.
+      // Side-on, every name reads upright from the rim in. With the pointer at the bottom, the left
+      // half reads in and the right half reads out so nothing hangs upside down, and names fade
+      // through the swap as they cross the pointer.
+      const flip = !this.side && o > 0.5;
+      // Outlying wedges run off the screen, so slide their names in toward the hub while there's room.
       const tall = 0.72 + (lines.length - 1) * NAME_LEADING;
       const inner = Math.max(HUB + 10, (tall * px + 5) / (2 * Math.tan(STEP / 2)));
       const spare = NAME_OUTER - Math.max(...lines.map((l) => l.w)) * px - inner;
-      const edge = (this.cx - 10) / Math.max(0.01, Math.abs(Math.sin(o * STEP)));
+      const edge = ((o < 0 ? this.room.before : this.room.after) - 10) / Math.max(0.01, Math.abs(Math.sin(o * STEP)));
       const outer = NAME_OUTER - clamp(NAME_OUTER - edge, 0, Math.max(0, spare));
       c.save();
-      c.translate(this.cx, CY);
       c.rotate(Math.PI / 2 - o * STEP + (flip ? 0 : Math.PI));
-      c.globalAlpha = Math.min(1, Math.abs(o - 0.5) * 2.5);
+      c.globalAlpha = this.side ? 1 : Math.min(1, Math.abs(o - 0.5) * 2.5);
+      c.fillStyle = c.strokeStyle = n === 0 ? "#000" : "#fff";
       c.font = `${px}px "${FONT}", monospace`;
       c.lineWidth = 0.7 * clamp((26 - px) / 10, 0.4, 1); // dots thin out when small, so ink them in
       lines.forEach((line, i) => {
@@ -634,10 +711,10 @@ export class Wheel {
   }
 
   private drawHub(c: CanvasRenderingContext2D) {
-    c.lineWidth = 3;
+    c.lineWidth = this.line(3);
     for (const [dy, fill] of [[5, DARK], [0, "#fff"]] as const) {
       c.beginPath();
-      c.arc(this.cx, CY + dy, HUB, 0, 7);
+      c.arc(0, dy, HUB, 0, 7);
       c.fillStyle = fill;
       c.fill();
       c.stroke();
@@ -646,25 +723,32 @@ export class Wheel {
 
   private drawCovers(c: CanvasRenderingContext2D) {
     const near = Math.round(this.pos);
-    const slotY = HEAD_Y + COVER / 2;
+    // Worked out in the wheel's own frame (x along the rim, y out from the hub), then turned to face
+    // the screen, so the covers themselves always stay upright.
+    const dx = this.slot.x - this.hub.x;
+    const dy = this.slot.y - this.hub.y;
+    const slot = this.side ? { x: dy, y: -dx } : { x: dx, y: dy };
+    const bunch = this.side ? 1 : 0.9; // pulled in a touch, to stay on a phone screen
     for (const n of [-7, 7, -6, 6, -5, 5, -4, 4, -3, 3, -2, 2, -1, 1, 0]) {
       const o = near + n - this.pos;
       const d = Math.abs(o);
-      // e: 0 riding the rim, 1 resting beside the title. Arriving covers drop first, swing under
-      // the pointer, then slide left; leaving covers lift straight back up to the rim.
+      // e: 0 riding the rim, 1 resting beside the title. Arriving covers move out from the wheel
+      // first, swing past the pointer, then across; leaving covers go straight back to the rim.
       const t = Math.max(0, 1 - d);
       const e = ease01(t) * this.calm;
       const rim = Math.max(40, 61 - 7 * d);
-      const s = rim + (COVER - rim) * e;
-      const a = o * STEP * COVER_BUNCH;
-      const rx = this.cx + Math.sin(a) * (R + RIM_COVER);
-      const ry = CY + Math.cos(a) * (R + RIM_COVER);
+      const s = rim + (this.slot.size - rim) * e;
+      const a = o * STEP * bunch;
+      const rx = Math.sin(a) * (R + RIM_COVER);
+      const ry = Math.cos(a) * (R + RIM_COVER);
       const ex = o > 0 ? e ** 1.7 : 1 - (1 - e) ** 2.2;
       const dip = o > 0 ? Math.sin(Math.PI * t) ** 2 * 34 * this.calm : 0;
-      const x = rx + (this.slotX - rx) * ex - s / 2;
-      const y = ry + (slotY - ry) * e + dip - s / 2;
+      const lx = rx + (slot.x - rx) * ex;
+      const ly = ry + (slot.y - ry) * e + dip;
+      const x = (this.side ? -ly : lx) - s / 2;
+      const y = (this.side ? lx : ly) - s / 2;
 
-      c.lineWidth = 3;
+      c.lineWidth = this.line(3);
       c.beginPath();
       c.roundRect(x, y + 5, s, s, 7);
       c.fillStyle = DARK;
@@ -683,24 +767,26 @@ export class Wheel {
   }
 
   private drawPointer(c: CanvasRenderingContext2D) {
-    c.save();
-    c.translate(this.cx, R + CY + 48);
-    c.rotate(-clamp(this.vel * 2, -0.35, 0.35));
-    c.lineWidth = 3;
-    for (const [dy, fill] of [[6, DARK], [0, "#fff"]] as const) {
+    c.lineWidth = this.line(3);
+    for (const [drop, fill] of [[6, DARK], [0, "#fff"]] as const) {
+      c.save();
+      c.translate(0, drop);
+      if (this.side) c.rotate(Math.PI / 2);
+      c.translate(0, R + 48);
+      c.rotate(-clamp(this.vel * 2, -0.35, 0.35));
       c.beginPath();
-      c.moveTo(-3, -66 + dy);
-      c.quadraticCurveTo(0, -71 + dy, 3, -66 + dy);
-      c.lineTo(34, -7 + dy);
-      c.quadraticCurveTo(36, dy, 29, 1 + dy);
-      c.lineTo(-29, 1 + dy);
-      c.quadraticCurveTo(-36, dy, -34, -7 + dy);
+      c.moveTo(-3, -66);
+      c.quadraticCurveTo(0, -71, 3, -66);
+      c.lineTo(34, -7);
+      c.quadraticCurveTo(36, 0, 29, 1);
+      c.lineTo(-29, 1);
+      c.quadraticCurveTo(-36, 0, -34, -7);
       c.closePath();
       c.fillStyle = fill;
       c.fill();
       c.stroke();
+      c.restore();
     }
-    c.restore();
   }
 
   /** Each review is its own layer: it rides up with the scroll, then fades as the wheel turns. */
@@ -709,11 +795,12 @@ export class Wheel {
     const now = this.spin ? null : this.at(this.v);
     for (let i = 0; i < n; i++) {
       const o = mod(i - this.pos + n / 2, n) - n / 2; // + ahead, - behind
+      const at = now ? mod(i - now.i + n / 2, n) - n / 2 : 0;
       const read = !now
         ? i === this.held.i ? this.held.read : 0
-        : i === now.i ? now.read : i < now.i ? this.reads[i] : 0;
+        : at === 0 ? now.read : at < 0 ? this.reads[i] : 0;
       this.place(this.heads.children[i], o * 34, ease01(1 - Math.abs(o) / 0.3) * this.calm);
-      this.place(this.bodies.children[i], o * 90 - read, ease01(1 - Math.abs(o) / 0.44) * this.calm);
+      this.place(this.bodies.children[i], o * 90 - read, ease01(1 - Math.abs(o) / (this.side ? 0.28 : 0.44)) * this.calm);
     }
   }
 
