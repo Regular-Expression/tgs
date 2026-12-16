@@ -44,7 +44,8 @@ shows the 2025 `albums` as stand-ins, except in production, where it 404s.
   clears 5.4:1 (`pageColor`).
   Two layouts, picked in `layout()`: `stack` (phone, wheel on top) and `side` (landscape windows, text left,
   wheel side-on at the right). The list loops: each end holds a copy of the other, swapped for the
-  real one at rest (`wrap()`).
+  real one at rest (`wrap()`). Scrolling back takes a firmer pull (`NUDGE_BACK`) and lands at the top of
+  the previous review (`landBack()`).
 - **`WheelReviews.tsx`** — renders every review once as a layer; `blink` toggles the idle rim lights.
 
 ### Blog byline + reader background switch (`blog/[...slug]`)

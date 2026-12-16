@@ -110,7 +110,7 @@
   word-spacing: -0.28em;
   text-wrap: balance;
 }
-.album {
+.artist {
   font-family: var(--font-roc);
   font-weight: 500;
   font-size: 18px;
@@ -174,7 +174,7 @@
   .reviewer {
     font-size: 17px;
   }
-  .album {
+  .artist {
     font-size: 22px;
   }
   .date {
@@ -191,7 +191,7 @@
 .root[data-layout="side"] .reviewer {
   font-size: calc(var(--read) - 1px);
 }
-.root[data-layout="side"] .album {
+.root[data-layout="side"] .artist {
   font-size: clamp(14px, calc(var(--cover) * 0.175), 30px);
 }
 .root[data-layout="side"] .date {

@@ -24,7 +24,10 @@ const HUB = 42;
 const RIM_COVER = 34; // how far outside the rim the covers hang
 const REST = 70; // px of scroll spent at the end of a review before the wheel moves
 const TURN = 320; // px of scroll for one turn of the wheel
-const NUDGE = 24; // px into a turn before letting go carries on rather than springs back
+// How far into a turn (px) before letting go carries on rather than springs back. Going back takes a
+// firmer pull, so reaching the top of a review doesn't tip you out of it.
+const NUDGE_ON = 24;
+const NUDGE_BACK = 80;
 
 const DARK = "#3D3564";
 const PURPLE = "#6c5cbe";
@@ -91,6 +94,10 @@ export class Wheel {
   private reads: number[] = [];
   private held = { i: -1, read: 0 };
   private drag: Drag | null = null;
+  private seen = 0; // where `v` was last frame
+  private back: number | null = null; // album being turned back to, shown from its top
+  private touching = false;
+  private hold = false; // swallow the rest of an upward flick once it has gone back one album
   private gliding = 0;
   private beat = 0;
   private col: RGB | null = null;
@@ -207,7 +214,7 @@ export class Wheel {
     this.root.dataset.layout = this.side ? "side" : "stack";
 
     // Everything here is in px. Both layouts are measured from the Figma frames (390 and 1280 wide).
-    let hubX, hubY, col, colX, headY, cover, bodyY, artist: number;
+    let hubX, hubY, col, colX, headY, cover, bodyY, title: number;
     if (this.side) {
       const s = Math.min(w / 1280, h / 832);
       this.k = (517 / R) * s;
@@ -219,7 +226,7 @@ export class Wheel {
       cover = 149 * clamp(s, 0.55, 1.2);
       headY = Math.max(64, h * 0.125);
       bodyY = headY + cover + 8;
-      artist = 50 * clamp(s, 0.6, 1.2);
+      title = 50 * clamp(s, 0.6, 1.2);
     } else {
       this.k = clamp(Math.min(w / 390, h / 844), 0.82, 1.2);
       hubX = w / 2;
@@ -229,7 +236,7 @@ export class Wheel {
       cover = 106 * this.k;
       headY = 372 * this.k;
       bodyY = headY + cover + 6 * this.k;
-      artist = 38 * this.k;
+      title = 38 * this.k;
     }
     const { k } = this;
     this.hub = { x: hubX / k, y: hubY / k };
@@ -258,7 +265,7 @@ export class Wheel {
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${ch}px`;
 
-    for (const head of this.heads.children) this.fitTitle(head as HTMLElement, cover, artist);
+    for (const head of this.heads.children) this.fitTitle(head as HTMLElement, cover, title);
     const measured = this.starts.length > 0;
     this.window = h - bodyY;
     // The list loops: the end of the last review sits above the first one, and the start of the
@@ -278,19 +285,19 @@ export class Wheel {
       const behind = this.page.scrollTop - this.v;
       const to = this.from(i) + read + past;
       if (Math.abs(to - this.page.scrollTop) > 0.5) this.page.scrollTop = to;
-      this.v = this.page.scrollTop - (measured ? behind : 0);
+      this.v = this.seen = this.page.scrollTop - (measured ? behind : 0);
     }
     this.draw();
   }
 
-  /** Biggest artist name that keeps the whole title within the height of the cover. */
+  /** Biggest album name that keeps the whole title within the height of the cover. */
   private fitTitle(head: HTMLElement, height: number, max: number) {
     const title = head.lastElementChild as HTMLElement;
-    const artist = title.firstElementChild as HTMLElement;
+    const album = title.firstElementChild as HTMLElement;
     for (let px = Math.round(max); px >= 18; px--) {
-      artist.style.fontSize = `${px}px`;
-      const oneLine = artist.offsetHeight < px * 1.5;
-      if (title.offsetHeight <= height && artist.scrollWidth <= artist.clientWidth && (oneLine || px <= max * 0.71)) break;
+      album.style.fontSize = `${px}px`;
+      const oneLine = album.offsetHeight < px * 1.5;
+      if (title.offsetHeight <= height && album.scrollWidth <= album.clientWidth && (oneLine || px <= max * 0.71)) break;
     }
   }
 
@@ -319,17 +326,47 @@ export class Wheel {
     };
   }
 
-  /** Resting on a looped copy: move to the real album. It looks identical, so nothing jumps. */
+  /** Move the scroll to another spot without the reader seeing a jump. */
+  private jump(to: number, lap = this.lap) {
+    this.gliding = 0;
+    this.lap = lap;
+    this.page.scrollTop = to;
+    this.v = this.seen = this.page.scrollTop;
+  }
+
+  /** Arrived at an album by scrolling back: carry on from the top of its review, not the end. */
+  private landBack(i: number) {
+    const n = this.reviews.length;
+    this.back = null;
+    this.hold = true;
+    this.jump(this.starts[mod(i, n)], this.lap + Math.floor(i / n));
+  }
+
+  /** Resting on the looped copy of the first album: swap it for the real one. */
   private wrap() {
     const n = this.reviews.length;
     const { i, t } = this.at(this.page.scrollTop);
-    if (this.spin || t > 0 || (i >= 0 && i < n)) return;
-    const way = i < 0 ? 1 : -1;
-    const shift = this.from(i + way * n) - this.from(i);
-    this.lap -= way;
-    this.page.scrollTop += shift;
-    this.v = this.page.scrollTop;
+    if (this.spin || t > 0 || i < n) return;
+    this.jump(this.starts[0] + this.page.scrollTop - this.end, this.lap + 1);
     this.wake();
+  }
+
+  /** Follow the scroll, noticing when it crosses back into an earlier album. */
+  private follow() {
+    const spot = this.at(this.v);
+    const { i, t } = spot;
+    if (this.seen >= this.from(i + 1) && this.v < this.seen) this.back = i;
+    else if (this.back !== i) this.back = null;
+    this.seen = this.v;
+    if (this.back === i && t === 0) {
+      spot.read = 0;
+      // Moving the scroll under a finger fights the browser, so wait for it to lift.
+      if (!this.touching) {
+        this.landBack(i);
+        return this.at(this.v);
+      }
+    }
+    return spot;
   }
 
   // ---- input ----------------------------------------------------------------
@@ -337,7 +374,7 @@ export class Wheel {
   private listen() {
     const { page, pad } = this;
     const { signal } = this.off;
-    let touching = false;
+    let lastWheel = 0;
     let lastTop = page.scrollTop;
     // Up is next. The phone wheel also takes sideways swipes.
     const along = (e: PointerEvent) => e.clientY + (this.side ? 0 : e.clientX);
@@ -353,7 +390,7 @@ export class Wheel {
         if (page.scrollTop !== lastTop) this.dir = page.scrollTop > lastTop ? 1 : -1;
         lastTop = page.scrollTop;
         clearTimeout(this.idle);
-        if (!this.gliding && !touching) rest();
+        if (!this.gliding && !this.touching) rest();
         this.wake();
       },
       { passive: true, signal },
@@ -361,14 +398,14 @@ export class Wheel {
     page.addEventListener(
       "touchstart",
       () => {
-        touching = true;
+        this.touching = true;
         this.gliding = 0;
         clearTimeout(this.idle);
       },
       { passive: true, signal },
     );
     for (const end of ["touchend", "touchcancel"] as const) {
-      page.addEventListener(end, () => ((touching = false), rest()), { passive: true, signal });
+      page.addEventListener(end, () => ((this.touching = false), rest(), this.wake()), { passive: true, signal });
     }
 
     // Over the review, scrolling is the page's own. Over the wheel, it flips album to album.
@@ -376,8 +413,11 @@ export class Wheel {
       "wheel",
       (e) => {
         const over = pad.contains(e.target as Node);
+        if (e.timeStamp - lastWheel > 160) this.hold = false;
+        lastWheel = e.timeStamp;
         if (!over && !this.spin) {
-          this.gliding = 0;
+          if (this.hold && e.deltaY < 0) e.preventDefault();
+          else this.gliding = 0;
           return;
         }
         e.preventDefault();
@@ -440,7 +480,7 @@ export class Wheel {
     const { i, t } = this.at(from);
     if (this.spin) return;
     if (t <= 0) return this.wrap();
-    const on = this.dir < 0 ? t > 1 - NUDGE / TURN : t > NUDGE / TURN;
+    const on = this.dir < 0 ? t > 1 - NUDGE_BACK / TURN : t > NUDGE_ON / TURN;
     const to = on ? this.from(i + 1) : this.from(i) + this.readOf(i) + REST;
     const id = (this.gliding = performance.now());
     const ms = this.still.matches ? 1 : 260 + (340 * Math.abs(to - from)) / TURN;
@@ -479,8 +519,8 @@ export class Wheel {
     this.lap = Math.floor(this.target / n);
     this.spin = false;
     this.page.style.overflowY = "";
-    this.page.scrollTop = this.starts[i] + (i === this.held.i ? this.held.read : 0);
-    this.v = this.page.scrollTop;
+    this.back = null;
+    this.jump(this.starts[i] + (i === this.held.i ? this.held.read : 0));
   }
 
   // ---- motion ---------------------------------------------------------------
@@ -512,9 +552,9 @@ export class Wheel {
       const top = this.page.scrollTop;
       const gap = top - this.v;
       this.v = Math.abs(gap) < 0.3 ? top : this.v + gap * step(0.3);
-      const { i, t } = this.at(this.v);
+      const { i, t } = this.follow();
       this.pos = this.lap * this.reviews.length + i + ease01(t);
-      busy = this.v !== top;
+      busy = this.v !== this.page.scrollTop;
     }
 
     this.vel = (this.pos - before) / h;
@@ -798,7 +838,7 @@ export class Wheel {
       const at = now ? mod(i - now.i + n / 2, n) - n / 2 : 0;
       const read = !now
         ? i === this.held.i ? this.held.read : 0
-        : at === 0 ? now.read : at < 0 ? this.reads[i] : 0;
+        : at === 0 ? (this.back === now.i ? 0 : now.read) : at < 0 ? this.reads[i] : 0;
       this.place(this.heads.children[i], o * 34, ease01(1 - Math.abs(o) / 0.3) * this.calm);
       this.place(this.bodies.children[i], o * 90 - read, ease01(1 - Math.abs(o) / (this.side ? 0.28 : 0.44)) * this.calm);
     }
