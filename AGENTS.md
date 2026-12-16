@@ -34,14 +34,18 @@ All **pnpm**. Run inside the relevant package.
 - **Shop product pages**: server components fetch variants from Shopify, pass them to shared client components (`HorizontalCarousel`, `VariantSelector`) in `shop/product/components/`. Sold-out variants render greyed/disabled. Images are hardcoded (Sanity CDN). Route→handle map below.
 - **Catch-all routes**: blog posts (`blog/[...slug]`) and feature albums (`feature/2024|2025/[...slug]`).
 
-### Year-end album wheel (`(wheel)/feature/2026/[[...slug]]`)
+### Year-end album wheel (`(wheel)/`)
 One long scroll drives everything: read a review, the wheel turns, read the next. Sits in its own
-route group so it skips the `feature/` nav layout. Reads `yearEndAlbum`; until one is published it
-shows the 2025 `albums` as stand-ins, except in production, where it 404s.
+route group so it skips the `feature/` nav layout. Shared code is in `(wheel)/_wheel/`; each route is
+just a query passed to `wheelPage()`:
+- `/feature/2026` — live `yearEndAlbum` entries; a 404 until the first is published.
+- `/feature/2025/wheel` — the 2025 `albums`, unlinked and noindexed. `/feature/2025` is still the real page.
+
 - **`wheel.ts`** — all motion, layout and canvas drawing (no React state). Scroll position maps to an
   album + how far through its text or turn (`at()`); throwing the wheel or shuffling takes over
   (`spin`) and hands back on landing. The page colour comes from the cover, darkened until white text
-  clears 5.4:1 (`pageColor`).
+  clears 5.4:1 (`pageColor`). It's painted on `<body>` too: Safari tints its bars (and the iPhone Duo's
+  surround) from there, and samples `position: fixed` layers only once, so the root must not be fixed.
   Two layouts, picked in `layout()`: `stack` (phone, wheel on top) and `side` (landscape windows, text left,
   wheel side-on at the right). The list loops: each end holds a copy of the other, swapped for the
   real one on landing. Going back takes a firmer pull (`NUDGE_BACK`) and lands at the top of the review.

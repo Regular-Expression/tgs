@@ -9,11 +9,14 @@ import styles from "./wheel.module.css";
 // One long scroll: read a review, turn the wheel, read the next one. The wheel stays pinned
 // and everything on screen is driven by `Wheel` (see wheel.ts), so React renders this once.
 export default function WheelReviews({
+  base,
   reviews,
   bodies,
   start,
   blink = true,
 }: {
+  /** Path of this wheel; the album's slug is added as you scroll. */
+  base: string;
   reviews: Review[];
   bodies: ReactNode[];
   start: number;
@@ -25,10 +28,10 @@ export default function WheelReviews({
   const [platform] = usePlatform();
 
   useEffect(() => {
-    const w = new Wheel(root.current!, reviews, start, blink);
+    const w = new Wheel(root.current!, base, reviews, start, blink);
     wheel.current = w;
     return () => w.destroy();
-  }, [reviews, start, blink]);
+  }, [base, reviews, start, blink]);
 
   return (
     <div ref={root} className={styles.root}>

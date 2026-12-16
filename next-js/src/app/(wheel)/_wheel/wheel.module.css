@@ -1,10 +1,17 @@
 /* Sizes marked --* come from wheel.ts, which fits the wheel to the screen. */
+/* Not position: fixed. Safari samples fixed layers once to colour its bars and then lets that go stale,
+   but it follows the body's background live (see `paintPage`). */
 .root {
-  position: fixed;
-  inset: 0;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100dvh;
   overflow: hidden;
   background: #3d3564;
   color: #fff;
+}
+html:has(.root) {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 .page {
   position: absolute;

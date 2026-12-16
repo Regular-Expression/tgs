@@ -114,6 +114,10 @@ export class Wheel {
   private beat = 0;
   private col: RGB | null = null;
   private colKey = "";
+  private behind = [document.documentElement, document.body];
+  private theme = document.querySelector('meta[name="theme-color"]');
+  private themeBefore = this.theme?.getAttribute("content") ?? null;
+  private themeTimer: ReturnType<typeof setTimeout> | undefined;
 
   private k = 1;
   private w = 0;
@@ -144,6 +148,7 @@ export class Wheel {
 
   constructor(
     private root: HTMLElement,
+    private base: string,
     private reviews: Review[],
     private start: number,
     private blink: boolean,
@@ -186,6 +191,9 @@ export class Wheel {
     clearTimeout(this.idle);
     clearTimeout(this.urlTimer);
     clearTimeout(this.thawTimer);
+    clearTimeout(this.themeTimer);
+    for (const el of this.behind) el.style.backgroundColor = "";
+    if (this.themeBefore) this.theme?.setAttribute("content", this.themeBefore);
   }
 
   shuffle() {
@@ -669,9 +677,9 @@ export class Wheel {
     clearTimeout(this.urlTimer);
     this.urlTimer = setTimeout(() => {
       const { slug, album } = this.reviews[this.current()];
-      const path = `/feature/2026/${slug}`;
-      // leave the bare /feature/2026 alone until the reader actually moves on
-      const untouched = location.pathname === "/feature/2026" && this.current() === this.start;
+      const path = `${this.base}/${slug}`;
+      // leave the bare path alone until the reader actually moves on
+      const untouched = location.pathname === this.base && this.current() === this.start;
       if (this.spin || untouched || location.pathname === path) return;
       history.replaceState(history.state, "", path);
       document.title = `That Good Sh*t: ${album}`;
@@ -983,6 +991,13 @@ export class Wheel {
     if (key === this.colKey) return;
     this.colKey = key;
     this.root.style.backgroundColor = `rgb(${key})`;
+    // The page behind it too: Safari paints its bars, and the Duo's surround, from the body.
+    for (const el of this.behind) el.style.backgroundColor = `rgb(${key})`;
+    // Older Safari and Chrome use this instead. It crosses into the browser's own UI, so go easy.
+    this.themeTimer ??= setTimeout(() => {
+      this.themeTimer = undefined;
+      this.theme?.setAttribute("content", `rgb(${this.colKey})`);
+    }, 80);
   }
 }
 
