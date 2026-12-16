@@ -1,0 +1,804 @@
+export type Review = {
+  slug: string;
+  artist: string;
+  album: string;
+  released: string;
+  reviewer: string;
+  art: string;
+  /** Cover colour as #rrggbb, or null to read it from the art in the browser. */
+  color: string | null;
+  url: string | null;
+  appleUrl: string | null;
+};
+
+type RGB = [number, number, number];
+type Name = { lines: { words: { text: string; w: number }[]; w: number }[]; px: number };
+type Drag = { at: number; v: number; t: number };
+
+const SLOTS = 20;
+const STEP = (Math.PI * 2) / SLOTS;
+// The wheel is drawn in its own units; `k` scales them to the screen.
+const CY = 36;
+const R = 262;
+const HUB = 42;
+const COVER = 106;
+const RIM_COVER = 34; // how far outside the rim the covers hang
+const COVER_BUNCH = 0.9; // covers sit a touch closer than their wedges, to stay on a phone screen
+const HEAD_Y = 372; // top of the current cover
+const REST = 70; // px of scroll spent at the end of a review before the wheel moves
+const TURN = 320; // px of scroll for one turn of the wheel
+
+const DARK = "#3D3564";
+const PURPLE = "#6c5cbe";
+const PINK = "#ed9df9";
+const LILAC = "#c9a2ee";
+const FONT = "TGS Bitcount Wheel";
+const NAME_OUTER = 234; // where names meet the rim
+const NAME_LEADING = 0.92;
+const WORD_GAP = 0.34; // em. Bitcount's own space is nearly twice this and breaks names apart
+
+const mod = (a: number, b: number) => ((a % b) + b) % b;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const ease01 = (v: number) => {
+  const t = clamp(v, 0, 1);
+  return t * t * (3 - 2 * t);
+};
+// Repeatable wobble per wedge, so the hand-drawn lines stay glued to the wheel.
+const wobble = (s: number) => {
+  const v = Math.sin(s * 127.1) * 43758.5;
+  return (v - Math.floor(v)) * 2 - 1;
+};
+const luminance = (c: RGB) => {
+  const [r, g, b] = c.map((x) => {
+    const v = x / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/**
+ * Keep the cover's hue but drop its lightness until white text clears `contrast`.
+ * Pale covers turn rich rather than grey because saturation is kept.
+ */
+export function pageColor(hex: string, contrast = 5.4): RGB {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const hi = Math.max(r, g, b);
+  const lo = Math.min(r, g, b);
+  const d = hi - lo;
+  const l0 = (hi + lo) / 2;
+  const h = !d ? 0 : hi === r ? mod((g - b) / d, 6) : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const s = !d ? 0 : Math.min(0.72, (1.15 * d) / (1 - Math.abs(2 * l0 - 1)));
+  const at = (l: number) =>
+    [0, 8, 4].map((n) => {
+      const k = mod(n + h * 2, 12);
+      return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+    }) as RGB;
+  let l = Math.max(0.1, l0);
+  while (l > 0.02 && 1.05 / (luminance(at(l)) + 0.05) < contrast) l -= 0.005;
+  return at(l);
+}
+
+export class Wheel {
+  private pos: number;
+  private target: number;
+  private vel = 0;
+  private ease = 0.18;
+  private calm = 1; // 1 while browsing, 0 in a fast spin: covers only leave the rim when calm
+  private spin = false; // the wheel is being thrown; otherwise the page scroll drives everything
+  private lap = 0;
+  private v = 0; // smoothed scroll position
+  private dir = 1;
+  private starts: number[] = [];
+  private reads: number[] = [];
+  private held = { i: -1, read: 0 };
+  private drag: Drag | null = null;
+  private gliding = 0;
+  private beat = 0;
+  private col: RGB | null = null;
+  private colKey = "";
+
+  private k = 1;
+  private w = 0;
+  private cx = 195;
+  private slotX = 76;
+  private window = 360;
+
+  private raf = 0;
+  private loopRaf = 0;
+  private last = 0;
+  private idle: ReturnType<typeof setTimeout> | undefined;
+  private urlTimer: ReturnType<typeof setTimeout> | undefined;
+  private images = new Map<number, HTMLImageElement>();
+  private colors = new Map<number, RGB>();
+  private names = new Map<string, Name>();
+  private off = new AbortController();
+  private resize: ResizeObserver;
+  private still = matchMedia("(prefers-reduced-motion: reduce)");
+
+  private page: HTMLElement;
+  private track: HTMLElement;
+  private pad: HTMLElement;
+  private heads: HTMLElement;
+  private bodies: HTMLElement;
+  private canvas: HTMLCanvasElement;
+
+  constructor(
+    private root: HTMLElement,
+    private reviews: Review[],
+    start: number,
+    private blink: boolean,
+  ) {
+    const el = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
+    this.page = el("page");
+    this.track = el("track");
+    this.pad = el("pad");
+    this.heads = el("heads");
+    this.bodies = el("bodies");
+    this.canvas = el<HTMLCanvasElement>("canvas");
+    this.pos = this.target = start;
+
+    this.layout(start);
+    this.listen();
+    this.resize = new ResizeObserver(() => this.layout(this.current()));
+    this.resize.observe(root);
+    this.loadFonts();
+
+    let before = 0;
+    const loop = (t: number) => {
+      this.loopRaf = requestAnimationFrame(loop);
+      if (t - before < 33) return;
+      before = t;
+      this.paintPage();
+      const beat = this.blink && !this.still.matches ? Math.floor(t / 520) % 3 : 0;
+      if (beat !== this.beat) {
+        this.beat = beat;
+        if (!this.raf) this.draw();
+      }
+    };
+    this.loopRaf = requestAnimationFrame(loop);
+  }
+
+  destroy() {
+    this.off.abort();
+    this.resize.disconnect();
+    cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.loopRaf);
+    clearTimeout(this.idle);
+    clearTimeout(this.urlTimer);
+  }
+
+  shuffle() {
+    clearTimeout(this.idle);
+    this.grab();
+    this.ease = 0.05;
+    this.target = Math.round(this.target) + 18 + Math.floor(Math.random() * 30);
+    this.wake();
+  }
+
+  private current() {
+    return mod(Math.round(this.pos), this.reviews.length);
+  }
+
+  // ---- layout ---------------------------------------------------------------
+
+  private async loadFonts() {
+    // next/font hashes its family names, which canvas text can't use, so register our own.
+    try {
+      const face = new FontFace(FONT, "url(/fonts/bitcount-prop-single.ttf) format('truetype')");
+      document.fonts.add(await face.load());
+    } catch {
+      // monospace fallback
+    }
+    await document.fonts.ready;
+    this.names.clear();
+    if (!this.off.signal.aborted) this.layout(this.current());
+  }
+
+  private layout(album: number) {
+    const w = this.root.clientWidth;
+    const h = this.root.clientHeight;
+    if (!w || !h) return;
+    // Where the reader is, as a distance into (or past the end of) the current review, so that
+    // measuring again never moves them: late fonts or a resize can land mid-scroll.
+    const place = this.starts.length ? this.at(this.page.scrollTop) : { i: album, read: 0, past: 0 };
+    this.w = w;
+    this.k = clamp(Math.min(w / 390, h / 844), 0.82, 1.2);
+    const { k } = this;
+    this.cx = w / 2 / k;
+    const col = Math.min(w - 44, 640);
+    const cover = COVER * k;
+    this.slotX = ((w - col) / 2 + cover / 2) / k;
+    const bodyY = (HEAD_Y + COVER + 6) * k;
+
+    const set = (name: string, px: number) => this.root.style.setProperty(`--${name}`, `${px.toFixed(1)}px`);
+    set("pad", (R + CY + 58) * k);
+    set("hub", HUB * 2 * k);
+    set("hub-y", CY * k);
+    set("head-y", HEAD_Y * k);
+    set("cover", cover);
+    set("col", col);
+    set("body-y", bodyY);
+
+    const dpr = Math.min(devicePixelRatio || 1, 3);
+    const ch = Math.round(560 * k);
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(ch * dpr);
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${ch}px`;
+
+    for (const head of this.heads.children) this.fitTitle(head as HTMLElement, cover, k);
+    const measured = this.starts.length > 0;
+    this.window = h - bodyY;
+    let y = 0;
+    this.reviews.forEach((_, i) => {
+      const body = this.bodies.children[i] as HTMLElement;
+      this.starts[i] = y;
+      this.reads[i] = Math.max(0, Math.ceil(body.offsetHeight - this.window));
+      y += this.reads[i] + REST + TURN;
+    });
+    this.track.style.height = `${y - TURN + h}px`;
+    if (!this.spin) {
+      const { i, past } = place;
+      const read = past > 0 ? this.reads[i] : Math.min(place.read, this.reads[i]);
+      const behind = this.page.scrollTop - this.v;
+      const to = this.starts[i] + read + past;
+      if (Math.abs(to - this.page.scrollTop) > 0.5) this.page.scrollTop = to;
+      this.v = this.page.scrollTop - (measured ? behind : 0);
+    }
+    this.draw();
+  }
+
+  /** Biggest artist name that keeps the whole title within the height of the cover. */
+  private fitTitle(head: HTMLElement, height: number, k: number) {
+    const title = head.lastElementChild as HTMLElement;
+    const artist = title.firstElementChild as HTMLElement;
+    for (let px = Math.round(38 * k); px >= 18; px--) {
+      artist.style.fontSize = `${px}px`;
+      const oneLine = artist.offsetHeight < px * 1.5;
+      if (title.offsetHeight <= height && artist.scrollWidth <= artist.clientWidth && (oneLine || px <= 27 * k)) break;
+    }
+  }
+
+  /** Scroll position -> which album, how far into its review, how far through the turn. */
+  private at(v: number) {
+    const last = this.reviews.length - 1;
+    let i = 0;
+    while (i < last && this.starts[i + 1] <= v) i++;
+    const u = v - this.starts[i];
+    return {
+      i,
+      read: clamp(u, 0, this.reads[i]),
+      past: Math.max(0, u - this.reads[i]),
+      t: i < last ? Math.max(0, (u - this.reads[i] - REST) / TURN) : 0,
+    };
+  }
+
+  // ---- input ----------------------------------------------------------------
+
+  private listen() {
+    const { page, pad } = this;
+    const { signal } = this.off;
+    let touching = false;
+    let lastTop = page.scrollTop;
+    const rest = () => {
+      clearTimeout(this.idle);
+      this.idle = setTimeout(() => this.finishTurn(), 150);
+    };
+
+    page.addEventListener(
+      "scroll",
+      () => {
+        if (this.spin) return;
+        if (page.scrollTop !== lastTop) this.dir = page.scrollTop > lastTop ? 1 : -1;
+        lastTop = page.scrollTop;
+        clearTimeout(this.idle);
+        if (!this.gliding && !touching) rest();
+        this.wake();
+      },
+      { passive: true, signal },
+    );
+    page.addEventListener(
+      "touchstart",
+      () => {
+        touching = true;
+        this.gliding = 0;
+        clearTimeout(this.idle);
+      },
+      { passive: true, signal },
+    );
+    for (const end of ["touchend", "touchcancel"] as const) {
+      page.addEventListener(end, () => ((touching = false), rest()), { passive: true, signal });
+    }
+
+    // Over the review, scrolling is the page's own. Over the wheel, it flips album to album.
+    page.addEventListener(
+      "wheel",
+      (e) => {
+        const over = pad.contains(e.target as Node);
+        if (!over && !this.spin) {
+          this.gliding = 0;
+          return;
+        }
+        e.preventDefault();
+        if (!over) return;
+        this.grab();
+        this.ease = 0.18;
+        this.target += clamp((e.deltaY + e.deltaX) / 110, -1, 1);
+        clearTimeout(this.idle);
+        this.idle = setTimeout(() => this.settle(), 130);
+        this.wake();
+      },
+      { passive: false, signal },
+    );
+
+    pad.addEventListener(
+      "pointerdown",
+      (e) => {
+        if ((e.target as Element).closest("button, a")) return;
+        clearTimeout(this.idle);
+        this.drag = { at: e.clientX + e.clientY, v: 0, t: e.timeStamp };
+        pad.setPointerCapture(e.pointerId);
+      },
+      { signal },
+    );
+    pad.addEventListener(
+      "pointermove",
+      (e) => {
+        if (!this.drag) return;
+        this.grab();
+        const at = e.clientX + e.clientY;
+        const d = (this.drag.at - at) / (R * this.k * STEP * 0.8);
+        const dt = Math.max(1, e.timeStamp - this.drag.t);
+        this.drag = { at, v: 0.6 * this.drag.v + (0.4 * d) / dt, t: e.timeStamp };
+        this.ease = 0.45;
+        this.target += d;
+        this.wake();
+      },
+      { signal },
+    );
+    for (const end of ["pointerup", "pointercancel"] as const) {
+      pad.addEventListener(
+        end,
+        () => {
+          if (!this.drag) return;
+          const { v } = this.drag;
+          this.drag = null;
+          if (!this.spin) return;
+          this.target += clamp(v * 320, -12, 12);
+          this.ease = 0.1;
+          this.settle();
+        },
+        { signal },
+      );
+    }
+  }
+
+  /** Let go halfway through a turn and it carries on gently the way it was going. */
+  private finishTurn() {
+    const from = this.page.scrollTop;
+    const { i, t } = this.at(from);
+    if (this.spin || t <= 0) return;
+    const on = this.dir < 0 ? t > 0.7 : t > 0.3;
+    const to = on ? this.starts[i + 1] : this.starts[i] + this.reads[i] + REST;
+    const id = (this.gliding = performance.now());
+    const ms = this.still.matches ? 1 : 260 + (340 * Math.abs(to - from)) / TURN;
+    const go = () => {
+      if (this.gliding !== id || this.off.signal.aborted) return;
+      const p = Math.min(1, (performance.now() - id) / ms);
+      this.page.scrollTop = from + (to - from) * (1 - (1 - p) ** 3);
+      if (p < 1) requestAnimationFrame(go);
+      else this.gliding = 0;
+    };
+    requestAnimationFrame(go);
+  }
+
+  private grab() {
+    if (this.spin) return;
+    const { i, read } = this.at(this.v);
+    this.held = { i, read };
+    this.spin = true;
+    this.gliding = 0;
+    this.target = this.pos;
+    this.page.style.overflowY = "hidden";
+  }
+
+  private settle() {
+    this.target = Math.round(this.target);
+    this.wake();
+  }
+
+  /** The thrown wheel has stopped: hand control back to the page scroll at that album. */
+  private release() {
+    const n = this.reviews.length;
+    const i = mod(this.target, n);
+    this.lap = Math.floor(this.target / n);
+    this.spin = false;
+    this.page.style.overflowY = "";
+    this.page.scrollTop = this.starts[i] + (i === this.held.i ? this.held.read : 0);
+    this.v = this.page.scrollTop;
+  }
+
+  // ---- motion ---------------------------------------------------------------
+
+  private wake() {
+    if (!this.raf) this.raf = requestAnimationFrame(this.tick);
+  }
+
+  private tick = (now: number) => {
+    this.raf = 0;
+    // h: frames elapsed at 60fps, so the wheel weighs the same on every screen
+    const h = clamp(this.last ? (now - this.last) / 16.67 : 1, 0.1, 6);
+    this.last = now;
+    const still = this.still.matches;
+    const step = (e: number) => (still ? 1 : 1 - (1 - e) ** h);
+    const before = this.pos;
+    let busy: boolean;
+
+    if (this.spin) {
+      const gap = this.target - this.pos;
+      const near = Math.abs(gap) < 1.5;
+      this.pos =
+        Math.abs(gap) < 0.002
+          ? this.target
+          : this.pos + gap * step(near ? Math.max(this.ease, 0.08) : this.ease);
+      if (this.pos === this.target && Number.isInteger(this.pos) && !this.drag) this.release();
+      busy = this.pos !== this.target;
+    } else {
+      const top = this.page.scrollTop;
+      const gap = top - this.v;
+      this.v = Math.abs(gap) < 0.3 ? top : this.v + gap * step(0.3);
+      const { i, t } = this.at(this.v);
+      this.pos = this.lap * this.reviews.length + i + ease01(t);
+      busy = this.v !== top;
+    }
+
+    this.vel = (this.pos - before) / h;
+    const want = still ? 1 : 1 - ease01((Math.abs(this.vel) - 0.2) / 0.25);
+    this.calm =
+      Math.abs(want - this.calm) < 0.004
+        ? want
+        : this.calm + (want - this.calm) * step(want < this.calm ? 0.25 : 0.1);
+    this.draw();
+    if (busy || this.vel !== 0 || this.calm !== 1) this.wake();
+    else {
+      this.last = 0;
+      this.syncUrl();
+    }
+  };
+
+  /** Keep the address bar on the album being read, so any review can be shared. */
+  private syncUrl() {
+    clearTimeout(this.urlTimer);
+    this.urlTimer = setTimeout(() => {
+      const { slug, album } = this.reviews[this.current()];
+      const path = `/feature/2026/${slug}`;
+      if (this.spin || location.pathname === path) return;
+      history.replaceState(history.state, "", path);
+      document.title = `That Good Sh*t: ${album}`;
+    }, 400);
+  }
+
+  // ---- drawing --------------------------------------------------------------
+
+  private draw() {
+    const c = this.canvas.getContext("2d");
+    if (!c || !this.w) return;
+    const s = (this.canvas.width / this.w) * this.k;
+    c.setTransform(s, 0, 0, s, 0, 0);
+    c.clearRect(0, 0, this.w / this.k, 560);
+    c.lineJoin = c.lineCap = "round";
+    c.strokeStyle = "#000";
+    this.drawWheel(c);
+    this.drawNames(c);
+    this.drawHub(c);
+    this.drawCovers(c);
+    this.drawPointer(c);
+    this.placeText();
+  }
+
+  private rimPath(c: CanvasRenderingContext2D, r: number) {
+    c.beginPath();
+    for (let s = 0; s <= 96; s++) {
+      const a = (s / 96) * Math.PI * 2 - this.pos * STEP;
+      const q = r + wobble((s % 96) + 3) * 1.1;
+      c.lineTo(this.cx + Math.sin(a) * q, CY + Math.cos(a) * q);
+    }
+    c.closePath();
+  }
+
+  private drawWheel(c: CanvasRenderingContext2D) {
+    const { cx, pos } = this;
+    c.save();
+    c.shadowColor = "rgba(20,12,44,0.5)";
+    c.shadowBlur = 36 * this.k;
+    c.shadowOffsetY = 14 * this.k;
+    this.rimPath(c, R + 8);
+    c.fillStyle = "#000";
+    c.fill();
+    c.restore();
+    this.rimPath(c, R + 8);
+    c.fillStyle = PURPLE;
+    c.fill();
+    c.lineWidth = 3.5;
+    c.stroke();
+
+    const near = Math.round(pos);
+    const order = Array.from({ length: SLOTS }, (_, n) => n - SLOTS / 2).filter(Boolean);
+    for (const n of [...order, 0]) {
+      const i = near + n;
+      const s = mod(i, SLOTS);
+      const a0 = (i - 0.5 - pos) * STEP + wobble(s) * 0.008;
+      const a1 = (i + 0.5 - pos) * STEP + wobble((s + 1) % SLOTS) * 0.008;
+      c.beginPath();
+      c.moveTo(cx, CY);
+      for (let t = 0; t <= 8; t++) {
+        const a = a0 + ((a1 - a0) * t) / 8;
+        c.lineTo(cx + Math.sin(a) * (R - 8), CY + Math.cos(a) * (R - 8));
+      }
+      c.closePath();
+      c.fillStyle = n === 0 ? "#fff" : mod(i, 2) ? LILAC : PINK;
+      c.fill();
+      c.lineWidth = 2.5;
+      c.stroke();
+    }
+
+    // Lights: every third bulb is lit, and the pattern runs round as the wheel turns.
+    const beat = Math.floor(pos * 6) + this.beat;
+    for (let n = 0; n < SLOTS * 3; n++) {
+      const a = (n / 3 - 0.5 - pos) * STEP;
+      const y = CY + Math.cos(a) * R;
+      if (y < -10) continue;
+      const lit = mod(n + beat, 3) === 0;
+      c.save();
+      if (lit) {
+        c.shadowColor = "#ffebff";
+        c.shadowBlur = 20;
+      }
+      c.beginPath();
+      c.arc(cx + Math.sin(a) * R, y, lit ? 4.2 : 3, 0, 7);
+      c.fillStyle = lit ? "#fff" : "#43368a";
+      c.fill();
+      c.restore();
+    }
+  }
+
+  /**
+   * Biggest size at which a name fits its wedge, on one line or split over two. The wedge narrows
+   * toward the hub, so a taller block has to stop further out.
+   */
+  private fitName(c: CanvasRenderingContext2D, name: string, max: number): Name {
+    const key = `${max}|${name}`;
+    const known = this.names.get(key);
+    if (known) return known;
+    c.font = `100px "${FONT}", monospace`;
+    const words = name.split(/\s+/).map((text) => ({ text, w: c.measureText(text).width / 100 }));
+    const line = (ws: typeof words) => ({
+      words: ws,
+      w: ws.reduce((sum, { w }) => sum + w, 0) + (ws.length - 1) * WORD_GAP,
+    });
+    const options = [[line(words)]];
+    for (let n = 1; n < words.length; n++) options.push([line(words.slice(0, n)), line(words.slice(n))]);
+
+    let best: Name = { lines: options[0], px: 0 };
+    for (const lines of options) {
+      const w = Math.max(...lines.map((l) => l.w));
+      const tall = 0.72 + (lines.length - 1) * NAME_LEADING;
+      let px = max;
+      const fits = () => {
+        const inner = NAME_OUTER - w * px;
+        return inner > HUB + 10 && 2 * inner * Math.tan(STEP / 2) > tall * px + 5;
+      };
+      while (px > 6 && !fits()) px -= 0.25;
+      // a split has to earn its keep: one clean line reads better than two slightly bigger ones
+      if (px > best.px * (lines.length > 1 && best.lines.length === 1 ? 1.06 : 1)) best = { lines, px };
+    }
+    this.names.set(key, best);
+    return best;
+  }
+
+  private drawNames(c: CanvasRenderingContext2D) {
+    const near = Math.round(this.pos);
+    c.textBaseline = "alphabetic";
+    c.textAlign = "left";
+    c.fillStyle = c.strokeStyle = "#000";
+    for (let n = -7; n <= 7; n++) {
+      const o = near + n - this.pos;
+      const name = this.reviews[mod(near + n, this.reviews.length)].album;
+      const { lines, px } = this.fitName(c, name, n === 0 ? 27 : 23);
+      // The left half reads in toward the hub and the right half reads out, so nothing hangs
+      // upside down. Names fade through the swap as they cross the pointer.
+      const flip = o > 0.5;
+      // Upper wedges run off the screen, so slide their names in toward the hub while there's room.
+      const tall = 0.72 + (lines.length - 1) * NAME_LEADING;
+      const inner = Math.max(HUB + 10, (tall * px + 5) / (2 * Math.tan(STEP / 2)));
+      const spare = NAME_OUTER - Math.max(...lines.map((l) => l.w)) * px - inner;
+      const edge = (this.cx - 10) / Math.max(0.01, Math.abs(Math.sin(o * STEP)));
+      const outer = NAME_OUTER - clamp(NAME_OUTER - edge, 0, Math.max(0, spare));
+      c.save();
+      c.translate(this.cx, CY);
+      c.rotate(Math.PI / 2 - o * STEP + (flip ? 0 : Math.PI));
+      c.globalAlpha = Math.min(1, Math.abs(o - 0.5) * 2.5);
+      c.font = `${px}px "${FONT}", monospace`;
+      c.lineWidth = 0.7 * clamp((26 - px) / 10, 0.4, 1); // dots thin out when small, so ink them in
+      lines.forEach((line, i) => {
+        let x = flip ? outer - line.w * px : -outer;
+        const y = ((i - (lines.length - 1) / 2) * NAME_LEADING + 0.34) * px;
+        for (const { text, w } of line.words) {
+          c.fillText(text, x, y);
+          c.strokeText(text, x, y);
+          x += (w + WORD_GAP) * px;
+        }
+      });
+      c.restore();
+    }
+  }
+
+  private drawHub(c: CanvasRenderingContext2D) {
+    c.lineWidth = 3;
+    for (const [dy, fill] of [[5, DARK], [0, "#fff"]] as const) {
+      c.beginPath();
+      c.arc(this.cx, CY + dy, HUB, 0, 7);
+      c.fillStyle = fill;
+      c.fill();
+      c.stroke();
+    }
+  }
+
+  private drawCovers(c: CanvasRenderingContext2D) {
+    const near = Math.round(this.pos);
+    const slotY = HEAD_Y + COVER / 2;
+    for (const n of [-7, 7, -6, 6, -5, 5, -4, 4, -3, 3, -2, 2, -1, 1, 0]) {
+      const o = near + n - this.pos;
+      const d = Math.abs(o);
+      // e: 0 riding the rim, 1 resting beside the title. Arriving covers drop first, swing under
+      // the pointer, then slide left; leaving covers lift straight back up to the rim.
+      const t = Math.max(0, 1 - d);
+      const e = ease01(t) * this.calm;
+      const rim = Math.max(40, 61 - 7 * d);
+      const s = rim + (COVER - rim) * e;
+      const a = o * STEP * COVER_BUNCH;
+      const rx = this.cx + Math.sin(a) * (R + RIM_COVER);
+      const ry = CY + Math.cos(a) * (R + RIM_COVER);
+      const ex = o > 0 ? e ** 1.7 : 1 - (1 - e) ** 2.2;
+      const dip = o > 0 ? Math.sin(Math.PI * t) ** 2 * 34 * this.calm : 0;
+      const x = rx + (this.slotX - rx) * ex - s / 2;
+      const y = ry + (slotY - ry) * e + dip - s / 2;
+
+      c.lineWidth = 3;
+      c.beginPath();
+      c.roundRect(x, y + 5, s, s, 7);
+      c.fillStyle = DARK;
+      c.fill();
+      c.stroke();
+      c.beginPath();
+      c.roundRect(x, y, s, s, 7);
+      c.save();
+      c.clip();
+      const img = this.art(mod(near + n, this.reviews.length));
+      if (img.complete && img.naturalWidth) c.drawImage(img, x, y, s, s);
+      else c.fill();
+      c.restore();
+      c.stroke();
+    }
+  }
+
+  private drawPointer(c: CanvasRenderingContext2D) {
+    c.save();
+    c.translate(this.cx, R + CY + 48);
+    c.rotate(-clamp(this.vel * 2, -0.35, 0.35));
+    c.lineWidth = 3;
+    for (const [dy, fill] of [[6, DARK], [0, "#fff"]] as const) {
+      c.beginPath();
+      c.moveTo(-3, -66 + dy);
+      c.quadraticCurveTo(0, -71 + dy, 3, -66 + dy);
+      c.lineTo(34, -7 + dy);
+      c.quadraticCurveTo(36, dy, 29, 1 + dy);
+      c.lineTo(-29, 1 + dy);
+      c.quadraticCurveTo(-36, dy, -34, -7 + dy);
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /** Each review is its own layer: it rides up with the scroll, then fades as the wheel turns. */
+  private placeText() {
+    const n = this.reviews.length;
+    const now = this.spin ? null : this.at(this.v);
+    for (let i = 0; i < n; i++) {
+      const o = mod(i - this.pos + n / 2, n) - n / 2; // + ahead, - behind
+      const read = !now
+        ? i === this.held.i ? this.held.read : 0
+        : i === now.i ? now.read : i < now.i ? this.reads[i] : 0;
+      this.place(this.heads.children[i], o * 34, ease01(1 - Math.abs(o) / 0.3) * this.calm);
+      this.place(this.bodies.children[i], o * 90 - read, ease01(1 - Math.abs(o) / 0.44) * this.calm);
+    }
+  }
+
+  private place(el: Element | undefined, y: number, alpha: number) {
+    if (!el) return;
+    const { style } = el as HTMLElement;
+    const shown = alpha > 0.004;
+    style.visibility = shown ? "visible" : "hidden";
+    if (!shown) return;
+    style.opacity = String(alpha);
+    style.transform = `translateY(${y.toFixed(2)}px)`;
+  }
+
+  // ---- cover art and colour ---------------------------------------------------
+
+  private art(i: number) {
+    let img = this.images.get(i);
+    if (!img) {
+      img = new Image();
+      img.onload = () => !this.off.signal.aborted && !this.raf && this.draw();
+      img.src = this.reviews[i].art;
+      this.images.set(i, img);
+    }
+    return img;
+  }
+
+  private color(i: number): RGB {
+    const known = this.colors.get(i);
+    if (known) return known;
+    const { color, art } = this.reviews[i];
+    const first = pageColor(color ?? DARK);
+    this.colors.set(i, first);
+    if (!color) {
+      readColor(art).then((hex) => hex && this.colors.set(i, pageColor(hex)));
+    }
+    return first;
+  }
+
+  /** The page takes the cover's colour and blends to the next one as the wheel turns. */
+  private paintPage() {
+    const n = this.reviews.length;
+    const f = Math.floor(this.pos);
+    const a = this.color(mod(f, n));
+    const b = this.color(mod(f + 1, n));
+    const want = a.map((x, i) => x + (b[i] - x) * ease01(this.pos - f)) as RGB;
+    this.col =
+      this.col && !this.still.matches
+        ? (this.col.map((x, i) => x + (want[i] - x) * 0.14) as RGB)
+        : want;
+    const key = this.col.map(Math.round).join(",");
+    if (key === this.colKey) return;
+    this.colKey = key;
+    this.root.style.backgroundColor = `rgb(${key})`;
+  }
+}
+
+/** Most common colour in a cover, favouring saturated ones over greys. */
+async function readColor(src: string): Promise<string | null> {
+  const load = (url: string) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = url;
+    });
+  try {
+    const img = await load(src).catch(() => load(`/api/image-proxy?url=${encodeURIComponent(src)}`));
+    const size = 24;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const c = canvas.getContext("2d", { willReadFrequently: true })!;
+    c.drawImage(img, 0, 0, size, size);
+    const { data } = c.getImageData(0, 0, size, size);
+    const bins = new Map<number, [number, number, number, number]>();
+    for (let p = 0; p < data.length; p += 4) {
+      const [r, g, b] = [data[p], data[p + 1], data[p + 2]];
+      const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+      const weight = 0.25 + (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+      const bin = bins.get(key) ?? [0, 0, 0, 0];
+      bins.set(key, [bin[0] + r * weight, bin[1] + g * weight, bin[2] + b * weight, bin[3] + weight]);
+    }
+    const [r, g, b, total] = [...bins.values()].sort((x, y) => y[3] - x[3])[0];
+    return "#" + [r, g, b].map((x) => Math.round(x / total).toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}

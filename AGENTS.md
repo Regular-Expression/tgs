@@ -34,6 +34,16 @@ All **pnpm**. Run inside the relevant package.
 - **Shop product pages**: server components fetch variants from Shopify, pass them to shared client components (`HorizontalCarousel`, `VariantSelector`) in `shop/product/components/`. Sold-out variants render greyed/disabled. Images are hardcoded (Sanity CDN). Route→handle map below.
 - **Catch-all routes**: blog posts (`blog/[...slug]`) and feature albums (`feature/2024|2025/[...slug]`).
 
+### Year-end album wheel (`(wheel)/feature/2026/[[...slug]]`)
+One long scroll drives everything: read a review, the wheel turns, read the next. Sits in its own
+route group so it skips the `feature/` nav layout. Reads `yearEndAlbum`; until one is published it
+shows the 2025 `albums` as stand-ins, except in production, where it 404s.
+- **`wheel.ts`** — all motion, layout and canvas drawing (no React state). Scroll position maps to an
+  album + how far through its text or turn (`at()`); throwing the wheel or shuffling takes over
+  (`spin`) and hands back on landing. The page colour comes from the cover, darkened until white text
+  clears 5.4:1 (`pageColor`).
+- **`WheelReviews.tsx`** — renders every review once as a layer; `blink` toggles the idle rim lights.
+
 ### Blog byline + reader background switch (`blog/[...slug]`)
 Each post can carry a custom `bgColor` (Sanity, `@sanity/color-input`). On the post page:
 - **`BlogBg.tsx`** — `PersistentBlogBackdrop` (the `#blog-bg` full-bleed div) lives in

@@ -1,0 +1,184 @@
+/* Sizes marked --* come from wheel.ts, which fits the wheel to the screen. */
+.root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #3d3564;
+  color: #fff;
+}
+.page {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  outline: none;
+  scrollbar-width: none;
+}
+.page::-webkit-scrollbar {
+  display: none;
+}
+.track {
+  position: relative;
+  height: 400vh;
+}
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+.canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+.pad {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--pad);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.pad:active {
+  cursor: grabbing;
+}
+.shuffle {
+  position: absolute;
+  left: 50%;
+  top: var(--hub-y);
+  width: var(--hub);
+  height: var(--hub);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.shuffle svg {
+  width: 42%;
+  fill: none;
+  stroke: #1c143c;
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+.shuffle:focus-visible,
+.cover:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.menu {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+}
+
+.heads {
+  position: absolute;
+  left: 50%;
+  top: var(--head-y);
+  width: var(--col);
+  height: var(--cover);
+  transform: translateX(-50%);
+}
+.head {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  visibility: hidden;
+}
+.cover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cover);
+  height: var(--cover);
+  border-radius: 7px;
+}
+.title {
+  flex: 1;
+  margin-left: calc(var(--cover) + 16px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.title h2 {
+  font-family: var(--font-bitcount-filled);
+  line-height: 0.98;
+  /* Bitcount's space is a full character wide */
+  word-spacing: -0.28em;
+  text-wrap: balance;
+}
+.album {
+  font-family: var(--font-roc);
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.date {
+  font-family: var(--font-roc);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.bodies {
+  --fade: linear-gradient(
+    transparent 4px,
+    rgb(0 0 0 / 0.2) 14px,
+    #000 32px,
+    #000 calc(100% - 52px),
+    transparent
+  );
+  position: absolute;
+  inset: var(--body-y) 0 0;
+  overflow: hidden;
+  -webkit-mask-image: var(--fade);
+  mask-image: var(--fade);
+}
+.body {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--col);
+  margin-left: calc(var(--col) / -2);
+  padding: 22px 0 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  visibility: hidden;
+  font-family: var(--font-roc-variable);
+  font-variation-settings: "wdth" 94;
+  font-weight: 380;
+  font-size: 17px;
+  line-height: 1.42;
+  text-wrap: pretty;
+  hanging-punctuation: first;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.body a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.reviewer {
+  margin-top: 6px;
+  text-align: right;
+  font-size: 15px;
+}
+@media (min-width: 768px) {
+  .body {
+    font-size: 20px;
+  }
+  .reviewer {
+    font-size: 17px;
+  }
+  .album {
+    font-size: 22px;
+  }
+  .date {
+    font-size: 16px;
+  }
+}
