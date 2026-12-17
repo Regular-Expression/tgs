@@ -941,13 +941,15 @@ export class Wheel {
   }
 
   private drawPointer(c: CanvasRenderingContext2D) {
-    c.lineWidth = this.line(3);
-    for (const [drop, fill] of [[6, DARK], [0, "#fff"]] as const) {
+    const size = 0.5;
+    c.lineWidth = this.line(3) / size;
+    for (const [drop, fill] of [[4, DARK], [0, "#fff"]] as const) {
       c.save();
       c.translate(0, drop);
       if (this.side) c.rotate(Math.PI / 2);
-      c.translate(0, R + 48);
+      c.translate(0, R + 22); // the tip just reaches the picked wedge
       c.rotate(-clamp(this.vel * 2, -0.35, 0.35));
+      c.scale(size, size);
       c.beginPath();
       c.moveTo(-3, -66);
       c.quadraticCurveTo(0, -71, 3, -66);
