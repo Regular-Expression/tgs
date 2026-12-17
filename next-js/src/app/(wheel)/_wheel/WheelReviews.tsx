@@ -19,7 +19,8 @@ export default function WheelReviews({
   base: string;
   reviews: Review[];
   bodies: ReactNode[];
-  start: number;
+  /** Album to open on, or null for a random one. The rest are in a new order every visit. */
+  start: number | null;
   /** Keep the rim lights stepping round while nothing is moving. */
   blink?: boolean;
 }) {

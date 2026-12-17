@@ -5,7 +5,7 @@ import { sanityFetch } from "@/app/client";
 import WheelReviews from "./WheelReviews";
 import type { Review } from "./wheel";
 
-/** What a year's query has to return for each album, in wheel order. */
+/** What a year's query has to return for each album. The wheel shuffles them itself. */
 export type Row = {
   slug: string;
   artist: string;
@@ -93,8 +93,8 @@ export function wheelPage({
     const rows = await getRows();
     if (!rows.length || (slug?.length ?? 0) > 1) notFound();
 
-    const start = slug ? rows.findIndex((r) => r.slug === slug[0]) : 0;
-    if (start < 0) notFound();
+    const start = slug ? rows.findIndex((r) => r.slug === slug[0]) : null;
+    if (start === -1) notFound();
 
     const reviews: Review[] = rows.map(({ body: _body, released, ...r }) => ({
       ...r,

@@ -82,7 +82,21 @@ export function pageColor(hex: string, contrast = 5.4): RGB {
   return at(l);
 }
 
+/** A new random order, with whatever is at `keep` left where it is. */
+function mixed<T>(list: T[], keep: number): T[] {
+  const rest = list.filter((_, i) => i !== keep);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  rest.splice(keep, 0, list[keep]);
+  return rest;
+}
+
 export class Wheel {
+  private reviews: Review[]; // in wheel order, which is different on every visit and every shuffle
+  private opened: Review; // the album the page opened on
+  private layers = new Map<Review, { head: HTMLElement; body: HTMLElement }>();
   private pos: number;
   private target: number;
   private vel = 0;
@@ -94,7 +108,7 @@ export class Wheel {
   private end = 0;
   private starts: number[] = [];
   private reads: number[] = [];
-  private held = { i: -1, read: 0 };
+  private held: { review: Review | null; read: number } = { review: null, read: 0 };
   private drag: Drag | null = null;
   private seen = 0; // where `v` was last frame
   private back: number | null = null; // album being turned back to, shown from its top
@@ -132,8 +146,8 @@ export class Wheel {
   private last = 0;
   private idle: ReturnType<typeof setTimeout> | undefined;
   private urlTimer: ReturnType<typeof setTimeout> | undefined;
-  private images = new Map<number, HTMLImageElement>();
-  private colors = new Map<number, RGB>();
+  private images = new Map<Review, HTMLImageElement>();
+  private colors = new Map<Review, RGB>();
   private names = new Map<string, Name>();
   private off = new AbortController();
   private resize: ResizeObserver;
@@ -142,27 +156,35 @@ export class Wheel {
   private page: HTMLElement;
   private track: HTMLElement;
   private pad: HTMLElement;
-  private heads: HTMLElement;
-  private bodies: HTMLElement;
   private canvas: HTMLCanvasElement;
 
   constructor(
     private root: HTMLElement,
     private base: string,
-    private reviews: Review[],
-    private start: number,
+    reviews: Review[],
+    /** Album to open on, or null for a random one. */
+    start: number | null,
     private blink: boolean,
   ) {
     const el = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
     this.page = el("page");
     this.track = el("track");
     this.pad = el("pad");
-    this.heads = el("heads");
-    this.bodies = el("bodies");
     this.canvas = el<HTMLCanvasElement>("canvas");
-    this.pos = this.target = start;
+    const [heads, bodies] = [el("heads"), el("bodies")];
+    reviews.forEach((review, i) =>
+      this.layers.set(review, {
+        head: heads.children[i] as HTMLElement,
+        body: bodies.children[i] as HTMLElement,
+      }),
+    );
+    // Shuffled here rather than on the server, so a cached page still differs from visit to visit.
+    const first = start ?? Math.floor(Math.random() * reviews.length);
+    this.reviews = mixed(reviews, first);
+    this.opened = reviews[first];
+    this.pos = this.target = first;
 
-    this.layout(start);
+    this.layout(first);
     this.listen();
     this.resize = new ResizeObserver(() => this.layout(this.current()));
     this.resize.observe(root);
@@ -199,8 +221,15 @@ export class Wheel {
   shuffle() {
     clearTimeout(this.idle);
     this.grab();
+    // Put the albums in a new order too. The wheel leaves at over a wedge a frame, which hides the swap.
+    this.reviews = mixed(this.reviews, this.current());
+    this.measure();
+    const n = this.reviews.length;
+    const from = Math.round(this.pos);
+    let by = 18 + Math.floor(Math.random() * 30);
+    if (by % n === 0) by++; // always land on something new
     this.ease = 0.05;
-    this.target = Math.round(this.target) + 18 + Math.floor(Math.random() * 30);
+    this.target = from + by;
     this.wake();
   }
 
@@ -287,20 +316,10 @@ export class Wheel {
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${ch}px`;
 
-    for (const head of this.heads.children) this.fitTitle(head as HTMLElement, cover, title);
+    for (const { head } of this.layers.values()) this.fitTitle(head, cover, title);
     const measured = this.starts.length > 0;
     this.window = h - bodyY;
-    // The list loops: the end of the last review sits above the first one, and the start of the
-    // first sits below the last. Resting on either copy swaps it for the real thing (see `wrap`).
-    let y = REST + TURN;
-    this.reviews.forEach((_, i) => {
-      const body = this.bodies.children[i] as HTMLElement;
-      this.starts[i] = y;
-      this.reads[i] = Math.max(0, Math.ceil(body.offsetHeight - this.window));
-      y += this.reads[i] + REST + TURN;
-    });
-    this.end = y;
-    this.track.style.height = `${y + REST + h}px`;
+    this.measure();
     if (!this.spin) {
       const { i, past } = place;
       const read = past > 0 ? this.readOf(i) : Math.min(place.read, this.readOf(i));
@@ -310,6 +329,20 @@ export class Wheel {
       this.v = this.seen = this.page.scrollTop - (measured ? behind : 0);
     }
     this.draw();
+  }
+
+  /** Lay the reviews end to end down the scroll, in wheel order. */
+  private measure() {
+    // The list loops: the end of the last review sits above the first one, and the start of the
+    // first sits below the last. Resting on either copy swaps it for the real thing (see `land`).
+    let y = REST + TURN;
+    this.reviews.forEach((review, i) => {
+      this.starts[i] = y;
+      this.reads[i] = Math.max(0, Math.ceil(this.layers.get(review)!.body.offsetHeight - this.window));
+      y += this.reads[i] + REST + TURN;
+    });
+    this.end = y;
+    this.track.style.height = `${y + REST + this.root.clientHeight}px`;
   }
 
   /** Biggest album name that keeps the whole title within the height of the cover. */
@@ -582,7 +615,7 @@ export class Wheel {
   private grab() {
     if (this.spin) return;
     const { i, read } = this.at(this.v);
-    this.held = { i: mod(i, this.reviews.length), read };
+    this.held = { review: this.reviews[mod(i, this.reviews.length)], read };
     this.freeze();
     this.glide = null;
     this.spin = true;
@@ -600,7 +633,7 @@ export class Wheel {
     const i = mod(this.target, n);
     this.lap = Math.floor(this.target / n);
     this.spin = false;
-    this.land(i, i === this.held.i ? this.held.read : 0);
+    this.land(i, this.reviews[i] === this.held.review ? this.held.read : 0);
   }
 
   // ---- motion ---------------------------------------------------------------
@@ -676,10 +709,11 @@ export class Wheel {
   private syncUrl() {
     clearTimeout(this.urlTimer);
     this.urlTimer = setTimeout(() => {
-      const { slug, album } = this.reviews[this.current()];
+      const review = this.reviews[this.current()];
+      const { slug, album } = review;
       const path = `${this.base}/${slug}`;
       // leave the bare path alone until the reader actually moves on
-      const untouched = location.pathname === this.base && this.current() === this.start;
+      const untouched = location.pathname === this.base && review === this.opened;
       if (this.spin || untouched || location.pathname === path) return;
       history.replaceState(history.state, "", path);
       document.title = `That Good Sh*t: ${album}`;
@@ -895,11 +929,14 @@ export class Wheel {
       c.roundRect(x, y, s, s, 7);
       c.save();
       c.clip();
-      const img = this.art(mod(near + n, this.reviews.length));
+      const img = this.art(this.reviews[mod(near + n, this.reviews.length)]);
       if (img.complete && img.naturalWidth) c.drawImage(img, x, y, s, s);
       else c.fill();
       c.restore();
+      // Outlined on the rim, clean once it's resting beside the title.
+      c.globalAlpha = 1 - e;
       c.stroke();
+      c.globalAlpha = 1;
     }
   }
 
@@ -934,16 +971,15 @@ export class Wheel {
       const o = mod(i - this.pos + n / 2, n) - n / 2; // + ahead, - behind
       const at = now ? mod(i - now.i + n / 2, n) - n / 2 : 0;
       const read = !now
-        ? i === this.held.i ? this.held.read : 0
+        ? this.reviews[i] === this.held.review ? this.held.read : 0
         : at === 0 ? (this.back === now.i ? 0 : now.read) : at < 0 ? this.reads[i] : 0;
-      this.place(this.heads.children[i], o * 34, ease01(1 - Math.abs(o) / 0.3) * this.calm);
-      this.place(this.bodies.children[i], o * 90 - read, ease01(1 - Math.abs(o) / (this.side ? 0.28 : 0.44)) * this.calm);
+      const { head, body } = this.layers.get(this.reviews[i])!;
+      this.place(head, o * 34, ease01(1 - Math.abs(o) / 0.3) * this.calm);
+      this.place(body, o * 90 - read, ease01(1 - Math.abs(o) / (this.side ? 0.28 : 0.44)) * this.calm);
     }
   }
 
-  private place(el: Element | undefined, y: number, alpha: number) {
-    if (!el) return;
-    const { style } = el as HTMLElement;
+  private place({ style }: HTMLElement, y: number, alpha: number) {
     const shown = alpha > 0.004;
     style.visibility = shown ? "visible" : "hidden";
     if (!shown) return;
@@ -953,25 +989,25 @@ export class Wheel {
 
   // ---- cover art and colour ---------------------------------------------------
 
-  private art(i: number) {
-    let img = this.images.get(i);
+  private art(review: Review) {
+    let img = this.images.get(review);
     if (!img) {
       img = new Image();
       img.onload = () => !this.off.signal.aborted && !this.raf && this.draw();
-      img.src = this.reviews[i].art;
-      this.images.set(i, img);
+      img.src = review.art;
+      this.images.set(review, img);
     }
     return img;
   }
 
-  private color(i: number): RGB {
-    const known = this.colors.get(i);
+  private color(review: Review): RGB {
+    const known = this.colors.get(review);
     if (known) return known;
-    const { color, art } = this.reviews[i];
+    const { color, art } = review;
     const first = pageColor(color ?? DARK);
-    this.colors.set(i, first);
+    this.colors.set(review, first);
     if (!color) {
-      readColor(art).then((hex) => hex && this.colors.set(i, pageColor(hex)));
+      readColor(art).then((hex) => hex && this.colors.set(review, pageColor(hex)));
     }
     return first;
   }
@@ -980,8 +1016,8 @@ export class Wheel {
   private paintPage() {
     const n = this.reviews.length;
     const f = Math.floor(this.pos);
-    const a = this.color(mod(f, n));
-    const b = this.color(mod(f + 1, n));
+    const a = this.color(this.reviews[mod(f, n)]);
+    const b = this.color(this.reviews[mod(f + 1, n)]);
     const want = a.map((x, i) => x + (b[i] - x) * ease01(this.pos - f)) as RGB;
     this.col =
       this.col && !this.still.matches

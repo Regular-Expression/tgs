@@ -52,6 +52,8 @@ just a query passed to `wheelPage()`:
   **Never set `scrollTop` while native scrolling is live**: iOS keeps its momentum and writes it back over
   ours. Once the finger lifts inside a turn, `takeOver()` switches native scroll off, plays the turn by
   moving `v`, and `land()` sets the real position before switching it back on.
+  **Order is random**: `mixed()` reorders `reviews` in the browser on every visit and every shuffle press, so
+  DOM order isn't wheel order; go through `layers`. The bare path opens on a random album, a slug on its own.
 - **`WheelReviews.tsx`** — renders every review once as a layer; `blink` toggles the idle rim lights.
 
 ### Blog byline + reader background switch (`blog/[...slug]`)
