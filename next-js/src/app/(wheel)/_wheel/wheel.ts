@@ -33,9 +33,9 @@ const FLING = 850; // ms a flung desktop wheel takes to lose most of its speed
 const CARRY = 130; // ms of a flick's speed that counts toward the pull above
 
 const DARK = "#3D3564";
-const PURPLE = "#6c5cbe";
-// Unpicked wedges: brand purple and a deepened brand pink, both dark enough for white names
-const WEDGES = ["#9c4bb3", "#6c5cbe"];
+const PURPLE = "#7366b4"; // brand purple, a fifth less saturated
+// Unpicked wedges: a deepened brand pink (toned down to match) and the purple, dark enough for white names
+const WEDGES = ["#9655a9", PURPLE];
 const FONT = "TGS Bitcount Wheel";
 const NAME_OUTER = 234; // where names meet the rim
 const NAME_LEADING = 0.92;
@@ -808,7 +808,7 @@ export class Wheel {
       }
       c.beginPath();
       c.arc(Math.sin(a) * R, y, lit ? 4.2 : 3, 0, 7);
-      c.fillStyle = lit ? "#fff" : "#43368a";
+      c.fillStyle = lit ? "#fff" : "#493e82";
       c.fill();
       c.restore();
     }
@@ -933,10 +933,15 @@ export class Wheel {
       if (img.complete && img.naturalWidth) c.drawImage(img, x, y, s, s);
       else c.fill();
       c.restore();
-      // Outlined on the rim, clean once it's resting beside the title.
+      // Black outline on the rim, turning to a thin white one as it comes to rest beside the title.
       c.globalAlpha = 1 - e;
       c.stroke();
+      c.globalAlpha = e;
+      c.strokeStyle = "#fff";
+      c.lineWidth = this.line(2);
+      c.stroke();
       c.globalAlpha = 1;
+      c.strokeStyle = "#000";
     }
   }
 
