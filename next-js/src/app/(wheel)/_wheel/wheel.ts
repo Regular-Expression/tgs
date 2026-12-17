@@ -16,7 +16,8 @@ export type Review = {
 };
 
 type RGB = [number, number, number];
-type Name = { lines: { words: { text: string; w: number }[]; w: number }[]; px: number };
+type Line = { words: { text: string; w: number }[]; w: number; bearing: number };
+type Name = { lines: Line[]; px: number; rise: number };
 type Glide = { from: number; to: number; t0: number; ms: number; land: () => void };
 type Drag = { at: number; v: number; t: number };
 
@@ -33,8 +34,12 @@ const CARRY = 130; // ms of a flick's speed that counts toward the pull above
 
 const DARK = "#3D3564";
 const FONT = "TGS Bitcount Wheel";
-const NAME_LEADING = 0.92;
-const WORD_GAP = 0.34; // em. Bitcount's own space is nearly twice this and breaks names apart
+// How names are set, in ems. Bitcount's own space is nearly twice `gap` and breaks names apart.
+// `split`: how much bigger two lines have to be before they beat one.
+const TYPE = {
+  bitcount: { gap: 0.34, leading: 0.92, split: 1.06 },
+  roc: { gap: 0.24, leading: 0.98, split: 1.2 },
+};
 
 const ease01 = (v: number) => {
   const t = clamp(v, 0, 1);
@@ -155,6 +160,7 @@ export class Wheel {
   private under: HTMLCanvasElement; // the lit wheel
   private look: Look;
   private beat = 0;
+  private roc = ""; // the family name next/font gave it
 
   constructor(
     private root: HTMLElement,
@@ -801,19 +807,29 @@ export class Wheel {
     const key = `${max}|${name}`;
     const known = this.names.get(key);
     if (known) return known;
-    c.font = `100px "${FONT}", monospace`;
+    const { font } = this.look.names;
+    const type = TYPE[font];
+    c.font = this.nameFont(100);
+    // Even out how big names look, not just their point size: capitals fill their whole height, so they
+    // go down a little, and short lowercase goes up. Each is then centred on its letters, not its line.
+    const ink = (text: string) => c.measureText(text).actualBoundingBoxAscent / 100;
+    const caps = name === name.toUpperCase();
+    const low = ink(name) < 0.6;
+    if (font === "roc") max *= caps ? 0.92 : low ? 1.08 : 1;
     const words = name.split(/\s+/).map((text) => ({ text, w: c.measureText(text).width / 100 }));
-    const line = (ws: typeof words) => ({
+    const line = (ws: typeof words): Line => ({
       words: ws,
-      w: ws.reduce((sum, { w }) => sum + w, 0) + (ws.length - 1) * WORD_GAP,
+      w: ws.reduce((sum, { w }) => sum + w, 0) + (ws.length - 1) * type.gap,
+      // the blank before the first letter, so stacked lines start flush by eye
+      bearing: font === "roc" ? -c.measureText(ws[0].text).actualBoundingBoxLeft / 100 : 0,
     });
     const options = [[line(words)]];
     for (let n = 1; n < words.length; n++) options.push([line(words.slice(0, n)), line(words.slice(n))]);
 
-    let best: Name = { lines: options[0], px: 0 };
+    let best: Name = { lines: options[0], px: 0, rise: 0 };
     for (const lines of options) {
       const w = Math.max(...lines.map((l) => l.w));
-      const tall = 0.72 + (lines.length - 1) * NAME_LEADING;
+      const tall = 0.72 + (lines.length - 1) * type.leading;
       let px = max;
       const fits = () => {
         const inner = outer - w * px;
@@ -821,27 +837,37 @@ export class Wheel {
       };
       while (px > 6 && !fits()) px -= 0.25;
       // a split has to earn its keep: one clean line reads better than two slightly bigger ones
-      if (px > best.px * (lines.length > 1 && best.lines.length === 1 ? 1.06 : 1)) best = { lines, px };
+      if (px > best.px * (lines.length > 1 && best.lines.length === 1 ? type.split : 1)) {
+        const top = lines[0].words.map(({ text }) => text).join(" ");
+        best = { lines, px, rise: font === "roc" ? ink(top) : 0.68 };
+      }
     }
     this.names.set(key, best);
     return best;
   }
 
+  private nameFont(px: number) {
+    if (this.look.names.font === "bitcount") return `${px}px "${FONT}", monospace`;
+    this.roc ||= getComputedStyle(this.root).getPropertyValue("--font-roc");
+    return `500 ${px}px ${this.roc || "sans-serif"}`;
+  }
+
   private drawNames(c: CanvasRenderingContext2D) {
     const { hub, names } = this.look;
+    const { gap, leading } = TYPE[names.font];
     const near = Math.round(this.pos);
     c.textBaseline = "alphabetic";
     c.textAlign = "left";
     for (let n = -7; n <= 7; n++) {
       const o = near + n - this.pos;
       const name = this.reviews[mod(near + n, this.reviews.length)].album;
-      const { lines, px } = this.fitName(c, name, names.max[n === 0 ? 0 : 1]);
+      const { lines, px, rise } = this.fitName(c, name, names.max[n === 0 ? 0 : 1]);
       // Side-on, every name reads upright from the rim in. With the pointer at the bottom, the left
       // half reads in and the right half reads out so nothing hangs upside down, and names fade
       // through the swap as they cross the pointer.
       const flip = !this.side && o > 0.5;
       // Outlying wedges run off the screen, so slide their names in toward the hub while there's room.
-      const tall = 0.72 + (lines.length - 1) * NAME_LEADING;
+      const tall = 0.72 + (lines.length - 1) * leading;
       const inner = Math.max(hub + names.gap, (tall * px + names.pad) / (2 * Math.tan(STEP / 2)));
       const spare = names.outer - Math.max(...lines.map((l) => l.w)) * px - inner;
       const edge = ((o < 0 ? this.room.before : this.room.after) - 10) / Math.max(0.01, Math.abs(Math.sin(o * STEP)));
@@ -850,15 +876,15 @@ export class Wheel {
       c.rotate(Math.PI / 2 - o * STEP + (flip ? 0 : Math.PI));
       c.globalAlpha = this.side ? 1 : Math.min(1, Math.abs(o - 0.5) * 2.5);
       c.fillStyle = c.strokeStyle = n === 0 ? names.picked : names.others;
-      c.font = `${px}px "${FONT}", monospace`;
+      c.font = this.nameFont(px);
       c.lineWidth = 0.7 * clamp((26 - px) / 10, 0.4, 1); // dots thin out when small, so ink them in
       lines.forEach((line, i) => {
-        let x = flip ? outer - line.w * px : -outer;
-        const y = ((i - (lines.length - 1) / 2) * NAME_LEADING + 0.34) * px;
+        let x = flip ? outer - line.w * px : -outer - line.bearing * px;
+        const y = ((i - (lines.length - 1) / 2) * leading + rise / 2) * px;
         for (const { text, w } of line.words) {
           c.fillText(text, x, y);
-          c.strokeText(text, x, y);
-          x += (w + WORD_GAP) * px;
+          if (names.font === "bitcount") c.strokeText(text, x, y);
+          x += (w + gap) * px;
         }
       });
       c.restore();

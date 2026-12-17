@@ -36,7 +36,7 @@ function rimPath(c: Ctx, pos: number, r: number, shake: number) {
 
 const paint = (p: Paint): Look => ({
   hub: HUB,
-  names: { outer: 234, gap: 10, pad: 5, picked: "#000", others: "#fff", max: [27, 23] },
+  names: { font: "bitcount", outer: 234, gap: 10, pad: 5, picked: "#000", others: "#fff", max: [27, 23] },
   covers: { out: 34, size: 61 },
   text: { top: 372, gap: 6 },
   blinks: p.bulbs !== null,
