@@ -25,7 +25,8 @@ export type Ctx = CanvasRenderingContext2D;
 
 export interface Look {
   hub: number; // radius of the middle, which the buttons sit on
-  names: { font: "bitcount" | "roc"; outer: number; gap: number; pad: number; picked: string; others: string; max: [number, number] };
+  /** `from`: which end of the wedge names line up at. From the hub they are all one size, cut short to fit. */
+  names: { from: "hub" | "rim"; font: "bitcount" | "roc"; outer: number; gap: number; pad: number; picked: string; others: string; max: [number, number] };
   covers: { out: number; size: number }; // how far outside the rim they hang, and how big
   text: { top: number; gap: number }; // phone spacing
   blinks: boolean; // redraw on every beat

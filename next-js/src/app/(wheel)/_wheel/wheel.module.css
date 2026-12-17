@@ -220,7 +220,8 @@ html:has(.root) main {
   left: var(--col-x);
   top: 0;
   width: var(--col);
-  padding: 22px 0 56px;
+  /* The last lines rest well clear of the fade at the bottom; see END_ROOM in wheel.ts. */
+  padding: 22px 0 130px;
   display: flex;
   flex-direction: column;
   gap: 14px;

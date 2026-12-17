@@ -30,6 +30,7 @@ const TURN = 320; // px of scroll for one turn of the wheel
 const NUDGE_ON = 24;
 const NUDGE_BACK = 80;
 const FLING = 850; // ms a flung desktop wheel takes to lose most of its speed
+const END_ROOM = 70; // px of the space under a review that can still be off screen with all its text showing
 const CARRY = 130; // ms of a flick's speed that counts toward the pull above
 
 const DARK = "#3D3564";
@@ -110,7 +111,10 @@ export class Wheel {
   private seen = 0; // where `v` was last frame
   private back: number | null = null; // album being turned back to, shown from its top
   private touching = false;
-  private touchAlbum = 0; // album under the finger when it went down
+  // Whether this swipe began with the end of the review in view. One that didn't stops there, however
+  // hard it was, so the last lines can be read; the next one turns the wheel.
+  private fromEnd = true;
+  private touchAlbum = 0; // album the swipe or scroll began on
   private speed = 0; // native scroll speed, px/ms
   private lastMove = 0;
   private lastTop = 0;
@@ -430,6 +434,7 @@ export class Wheel {
     this.freeze();
     this.glide = null;
     this.back = null;
+    this.fromEnd = true; // until the next swipe says otherwise
     this.speed = 0;
     this.lap += Math.floor(i / n);
     const top = Math.round(this.starts[mod(i, n)] + offset);
@@ -468,10 +473,17 @@ export class Wheel {
     this.wake();
   }
 
+  private startSwipe() {
+    const { i, read } = this.at(this.page.scrollTop);
+    this.touchAlbum = i;
+    this.fromEnd = this.readOf(i) - read <= END_ROOM;
+  }
+
   /** Which way the turn after album i is being pulled, and whether that's hard enough. */
   private pull(i: number, t: number, speed = this.speed) {
     const back = this.cameBack(i);
     const depth = back ? (1 - t) * TURN - speed * CARRY : t * TURN + speed * CARRY;
+    if (!back && !this.fromEnd) return { back, goes: false };
     return { back, goes: depth > (back ? NUDGE_BACK : NUDGE_ON) };
   }
 
@@ -519,12 +531,13 @@ export class Wheel {
       },
       { passive: true, signal },
     );
+    page.addEventListener("keydown", () => (this.fromEnd = true), { signal });
     page.addEventListener(
       "touchstart",
       () => {
         this.touching = true;
         this.speed = 0;
-        this.touchAlbum = this.at(page.scrollTop).i;
+        this.startSwipe();
         clearTimeout(this.idle);
       },
       { passive: true, signal },
@@ -559,7 +572,10 @@ export class Wheel {
         const now = performance.now();
         const size = Math.abs(e.deltaY);
         // After a landing, swallow the flick that caused it. A pause or a fresh push ends that.
-        if (e.timeStamp - stamp > 160 || size > tail * 1.5 + 6) this.hold = 0;
+        if (e.timeStamp - stamp > 160 || size > tail * 1.5 + 6) {
+          this.hold = 0;
+          this.startSwipe();
+        }
         tail = 0.7 * tail + 0.3 * size;
         stamp = e.timeStamp;
         this.lastWheel = now;
@@ -709,7 +725,14 @@ export class Wheel {
         // pulling, so there the turn has to be pulled far enough first.
         const { i, t } = this.at(top);
         const pulling = now - this.lastWheel < 140;
-        if (t > 0 && !this.touching && (!pulling || this.pull(i, t, 0).goes)) this.takeOver();
+        if (!this.fromEnd && !this.touching && i > this.touchAlbum) {
+          // one big scroll step can clear the whole turn between frames
+          const stop = this.readOf(this.touchAlbum) + REST;
+          const album = this.touchAlbum;
+          this.glideTo(this.from(album) + stop, () => this.land(album, stop));
+        }
+        const spent = !this.fromEnd && !this.cameBack(i); // this swipe only gets as far as the end
+        if (t > 0 && !this.frozen && !this.touching && (!pulling || spent || this.pull(i, t, 0).goes)) this.takeOver();
       }
       const { i, t } = this.at(this.v);
       this.pos = this.lap * this.reviews.length + i + ease01(t);
@@ -803,7 +826,7 @@ export class Wheel {
    * toward the hub, so a taller block has to stop further out.
    */
   private fitName(c: CanvasRenderingContext2D, name: string, max: number): Name {
-    const { outer, gap, pad } = this.look.names;
+    const { from, outer, gap, pad } = this.look.names;
     const key = `${max}|${name}`;
     const known = this.names.get(key);
     if (known) return known;
@@ -815,7 +838,7 @@ export class Wheel {
     const ink = (text: string) => c.measureText(text).actualBoundingBoxAscent / 100;
     const caps = name === name.toUpperCase();
     const low = ink(name) < 0.6;
-    if (font === "roc") max *= caps ? 0.92 : low ? 1.08 : 1;
+    if (font === "roc" && from === "rim") max *= caps ? 0.92 : low ? 1.08 : 1;
     const words = name.split(/\s+/).map((text) => ({ text, w: c.measureText(text).width / 100 }));
     const line = (ws: typeof words): Line => ({
       words: ws,
@@ -823,6 +846,18 @@ export class Wheel {
       // the blank before the first letter, so stacked lines start flush by eye
       bearing: font === "roc" ? -c.measureText(ws[0].text).actualBoundingBoxLeft / 100 : 0,
     });
+    if (from === "hub") {
+      const room = (outer - this.look.hub - gap) / max;
+      let text = name;
+      let one = line(words);
+      while (one.w > room && text.length > 1) {
+        text = text.slice(0, -1).replace(/[\s,.&/(-]+$/, "");
+        one = line(`${text}…`.split(/\s+/).map((t) => ({ text: t, w: c.measureText(t).width / 100 })));
+      }
+      const cut = { lines: [one], px: max, rise: ink("H") };
+      this.names.set(key, cut);
+      return cut;
+    }
     const options = [[line(words)]];
     for (let n = 1; n < words.length; n++) options.push([line(words.slice(0, n)), line(words.slice(n))]);
 
@@ -833,7 +868,7 @@ export class Wheel {
       let px = max;
       const fits = () => {
         const inner = outer - w * px;
-        return inner > this.look.hub + gap && 2 * inner * Math.tan(STEP / 2) > tall * px + pad;
+        return inner >= this.look.hub + gap && 2 * inner * Math.tan(STEP / 2) > tall * px + pad;
       };
       while (px > 6 && !fits()) px -= 0.25;
       // a split has to earn its keep: one clean line reads better than two slightly bigger ones
@@ -855,6 +890,7 @@ export class Wheel {
   private drawNames(c: CanvasRenderingContext2D) {
     const { hub, names } = this.look;
     const { gap, leading } = TYPE[names.font];
+    const start = hub + names.gap;
     const near = Math.round(this.pos);
     c.textBaseline = "alphabetic";
     c.textAlign = "left";
@@ -880,6 +916,8 @@ export class Wheel {
       c.lineWidth = 0.7 * clamp((26 - px) / 10, 0.4, 1); // dots thin out when small, so ink them in
       lines.forEach((line, i) => {
         let x = flip ? outer - line.w * px : -outer - line.bearing * px;
+        // lined up round the hub instead: reading out from it, or in to it
+        if (names.from === "hub") x = flip ? start - line.bearing * px : -start - line.w * px;
         const y = ((i - (lines.length - 1) / 2) * leading + rise / 2) * px;
         for (const { text, w } of line.words) {
           c.fillText(text, x, y);

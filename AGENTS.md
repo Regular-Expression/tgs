@@ -50,6 +50,7 @@ just a query passed to `wheelPage()`:
   Two layouts, picked in `layout()`: `stack` (phone, wheel on top) and `side` (landscape windows, text left,
   wheel side-on at the right). The list loops: each end holds a copy of the other, swapped for the
   real one on landing. Going back takes a firmer pull (`NUDGE_BACK`) and lands at the top of the review.
+  A swipe that starts mid-review stops at its end (`fromEnd`), so the last lines can be read; the next one turns.
   **Never set `scrollTop` while native scrolling is live**: iOS keeps its momentum and writes it back over
   ours. Once the finger lifts inside a turn, `takeOver()` switches native scroll off, plays the turn by
   moving `v`, and `land()` sets the real position before switching it back on.
@@ -58,7 +59,7 @@ just a query passed to `wheelPage()`:
 - **`look.ts`** — what a look has to draw; `glass.ts` and `flat.ts` are the two files, picked by `look` in `wheelPage()`.
   `glass.ts` (the default) lights the wheel and its iPod-style click wheel in one WebGL fragment shader on its own
   canvas, with names and covers on a 2D canvas above. With no WebGL, or while the context is lost, `plain()` draws it
-  flat. Brand purple is only on the centre button; the light in the picked wedge is the page colour, brightened.
+  flat. Brand purple is only on the centre button and pointer; the light in the picked wedge is the page colour, brightened.
   `flat.ts` is the same wheel unlit, in two paints: `flat` (brand colours, rim lights) and `flat-black`.
 - **`WheelReviews.tsx`** — renders every review once as a layer, plus the click wheel's buttons (previous, next, shuffle).
 

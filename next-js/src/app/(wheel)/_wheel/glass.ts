@@ -19,8 +19,7 @@ uniform vec3 uPick;   // the light behind the picked wedge
 const float STEP = ${STEP.toFixed(8)}, R = ${R}., HUB = ${HUB}.;
 const vec3 GLASS_A = vec3(.051, .047, .071), GLASS_B = vec3(.110, .102, .141);
 const vec3 STEEL = vec3(.835, .835, .871), RING = vec3(.204, .200, .227);
-const vec3 BUTTON = vec3(.424, .361, .745); // brand purple
-const vec3 POINTER = vec3(.965, .957, .980);
+const vec3 BUTTON = vec3(.424, .361, .745); // brand purple, on the pointer too
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -107,10 +106,10 @@ void main() {
     vec2 Q = mat2(ca, sa, -sa, ca) * P, drop = 6. * vec2(uT.y, uD.y);
     col = over(vec4(0., 0., 0., .42 * smoothstep(10., -5., tri(Q - drop * 1.7 - vec2(2., 0.)))), col);
     float under = min(tri(Q - drop), min(tri(Q - drop * .66), tri(Q - drop * .33)));
-    col = over(pre(shade(normalize(vec3(0., .7, .5)), POINTER * .6, 0., .5), aa(under)), col);
+    col = over(pre(shade(normalize(vec3(0., .7, .5)), BUTTON * .6, 0., .5), aa(under)), col);
     float d = tri(Q), h = .6, b = pow(clamp(1. + d / 7., 0., 1.), 1.5);
     vec2 g = vec2(tri(Q + vec2(h, 0.)) - tri(Q - vec2(h, 0.)), tri(Q + vec2(0., h)) - tri(Q - vec2(0., h))) / (2. * h);
-    col = over(pre(shade(normalize(vec3((g.x * uT + g.y * uD) * b * 1.15, 1.)), POINTER, 0., 1.), aa(d)), col);
+    col = over(pre(shade(normalize(vec3((g.x * uT + g.y * uD) * b * 1.15, 1.)), BUTTON, 0., .55), aa(d)), col);
     vec2 pin = Q - vec2(0., -9.), m = (pin.x * uT + pin.y * uD) / 3.6;
     col = over(pre(shade(normalize(vec3(m, sqrt(max(1. - dot(m, m), .03)))), vec3(.95), 1., 1.), aa(length(pin) - 3.6)), col);
   }
@@ -224,7 +223,7 @@ function plain(c: Ctx, { pos, light }: Frame) {
   c.moveTo(0, R - 10);
   c.lineTo(16, R + 25);
   c.lineTo(-16, R + 25);
-  c.fillStyle = "#f6f4fa";
+  c.fillStyle = "#6c5cbe";
   c.fill();
 }
 
@@ -244,7 +243,7 @@ export function glass(canvas: HTMLCanvasElement, redraw: () => void, signal: Abo
 
   return {
     hub: HUB,
-    names: { font: "roc", outer: 230, gap: 12, pad: 10, picked: "#160d1e", others: "#e9e5f1", max: [25, 19] },
+    names: { from: "hub", font: "roc", outer: 234, gap: 14, pad: 6, picked: "#160d1e", others: "#e9e5f1", max: [16, 16] },
     covers: { out: 42, size: 60 },
     text: { top: 379, gap: 0 },
     blinks: false,
