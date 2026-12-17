@@ -1,4 +1,4 @@
-import { flat } from "./flat";
+import { flat, flatBlack } from "./flat";
 import { glass } from "./glass";
 import { clamp, Frame, Look, mod, R, SLOTS, STEP } from "./look";
 
@@ -81,8 +81,9 @@ function mixed<T>(list: T[], keep: number): T[] {
   return rest;
 }
 
-/** Both run on the same engine; see look.ts for what a look has to provide. */
-export type LookName = "glass" | "flat";
+/** All run on the same engine; see look.ts for what a look has to provide. */
+export type LookName = "glass" | keyof typeof FLAT;
+const FLAT = { flat, "flat-black": flatBlack };
 
 export class Wheel {
   private reviews: Review[]; // in wheel order, which is different on every visit and every shuffle
@@ -169,7 +170,7 @@ export class Wheel {
     this.pad = el("pad");
     this.canvas = el<HTMLCanvasElement>("canvas");
     this.under = el<HTMLCanvasElement>("glass");
-    this.look = look === "flat" ? flat : glass(this.under, () => this.draw(), this.off.signal);
+    this.look = look === "glass" ? glass(this.under, () => this.draw(), this.off.signal) : FLAT[look];
     const [heads, bodies] = [el("heads"), el("bodies")];
     reviews.forEach((review, i) =>
       this.layers.set(review, {
@@ -900,11 +901,10 @@ export class Wheel {
     }
   }
 
-  /** Each review is its own layer: it scrolls, then fades as the wheel turns. */
+  /** Each review is its own layer: it scrolls, then fades in place as the wheel turns. */
   private placeText() {
     const n = this.reviews.length;
     const now = this.spin ? null : this.at(this.v);
-    const [headSlide, bodySlide] = this.look.text.slide;
     for (let i = 0; i < n; i++) {
       const o = mod(i - this.pos + n / 2, n) - n / 2; // + ahead, - behind
       const at = now ? mod(i - now.i + n / 2, n) - n / 2 : 0;
@@ -912,8 +912,8 @@ export class Wheel {
         ? this.reviews[i] === this.held.review ? this.held.read : 0
         : at === 0 ? (this.back === now.i ? 0 : now.read) : at < 0 ? this.reads[i] : 0;
       const { head, body } = this.layers.get(this.reviews[i])!;
-      this.place(head, o * headSlide, ease01(1 - Math.abs(o) / 0.3) * this.calm);
-      this.place(body, o * bodySlide - read, ease01(1 - Math.abs(o) / (this.side ? 0.28 : 0.44)) * this.calm);
+      this.place(head, 0, ease01(1 - Math.abs(o) / 0.3) * this.calm);
+      this.place(body, -read, ease01(1 - Math.abs(o) / (this.side ? 0.28 : 0.44)) * this.calm);
     }
   }
 

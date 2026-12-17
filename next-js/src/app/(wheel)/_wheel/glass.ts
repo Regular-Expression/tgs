@@ -246,7 +246,7 @@ export function glass(canvas: HTMLCanvasElement, redraw: () => void, signal: Abo
     hub: HUB,
     names: { outer: 230, gap: 12, pad: 8, picked: "#160d1e", others: "#e9e5f1", max: [27, 22] },
     covers: { out: 42, size: 60 },
-    text: { top: 379, gap: 0, slide: [0, 0] },
+    text: { top: 379, gap: 0 },
     blinks: false,
 
     wheel(c, f) {

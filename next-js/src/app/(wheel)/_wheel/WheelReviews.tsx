@@ -42,23 +42,19 @@ export default function WheelReviews({
             <canvas data-canvas className={styles.canvas} aria-hidden="true" />
             <div data-pad className={styles.pad}>
               <div className={styles.clicks}>
-                {look === "glass" && (
-                  <>
-                    <button className={styles.prev} onClick={() => wheel.current?.turn(-1)} aria-label="Previous album">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M2 6h2.6v12H2zM13.5 6v12L5 12zM22.5 6v12L14 12z" />
-                      </svg>
-                    </button>
-                    <button className={styles.next} onClick={() => wheel.current?.turn(1)} aria-label="Next album">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M22 6h-2.6v12H22zM10.5 6v12L19 12zM1.5 6v12L10 12z" />
-                      </svg>
-                    </button>
-                    <p className={styles.label}>
-                      <span>Our</span> <span>Top {reviews.length}</span> <span>Albums</span>
-                    </p>
-                  </>
-                )}
+                <button className={styles.prev} onClick={() => wheel.current?.turn(-1)} aria-label="Previous album">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M2 6h2.6v12H2zM13.5 6v12L5 12zM22.5 6v12L14 12z" />
+                  </svg>
+                </button>
+                <button className={styles.next} onClick={() => wheel.current?.turn(1)} aria-label="Next album">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M22 6h-2.6v12H22zM10.5 6v12L19 12zM1.5 6v12L10 12z" />
+                  </svg>
+                </button>
+                <p className={styles.label}>
+                  <span>Our</span> <span>Top {reviews.length}</span> <span>Albums</span>
+                </p>
                 <button
                   className={styles.shuffle}
                   onClick={() => wheel.current?.shuffle()}

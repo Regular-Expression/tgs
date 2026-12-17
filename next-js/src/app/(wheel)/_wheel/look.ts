@@ -27,7 +27,7 @@ export interface Look {
   hub: number; // radius of the middle, which the buttons sit on
   names: { outer: number; gap: number; pad: number; picked: string; others: string; max: [number, number] };
   covers: { out: number; size: number }; // how far outside the rim they hang, and how big
-  text: { top: number; gap: number; slide: [number, number] }; // phone spacing; how far words ride with a turn
+  text: { top: number; gap: number }; // phone spacing
   blinks: boolean; // redraw on every beat
   /** Everything under the names. The canvas is turned so the pointer is at the bottom. */
   wheel(c: Ctx, f: Frame): void;

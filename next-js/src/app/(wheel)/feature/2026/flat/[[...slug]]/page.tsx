@@ -1,7 +1,7 @@
 import { query2026 } from "@/app/(wheel)/_wheel/query2026";
 import { wheelPage } from "@/app/(wheel)/_wheel/wheelPage";
 
-// The 2026 list on the first, flat version of the wheel. Not linked from anywhere.
+// The 2026 list on a flat wheel in brand colours. Not linked from anywhere.
 const { Page, generateMetadata } = wheelPage({
   year: 2026,
   base: "/feature/2026/flat",
