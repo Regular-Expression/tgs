@@ -5,9 +5,9 @@ import { clamp, Ctx, Frame, line, Look, mod, R, ready, SLOTS, STEP } from "./loo
 
 const HUB = 42;
 const DARK = "#3D3564";
-const PURPLE = "#6c5cbe";
-// Unpicked wedges: brand purple and a deepened brand pink, both dark enough for white names
-const WEDGES = ["#9c4bb3", PURPLE];
+const PURPLE = "#7366b4"; // brand purple, a fifth less saturated
+// Unpicked wedges: a deepened brand pink (toned down to match) and the purple, dark enough for white names
+const WEDGES = ["#9655a9", PURPLE];
 
 // Repeatable wobble per wedge, so the hand-drawn lines stay glued to the wheel.
 const wobble = (s: number) => {
@@ -84,7 +84,7 @@ export const flat: Look = {
       }
       c.beginPath();
       c.arc(Math.sin(a) * R, y, lit ? 4.2 : 3, 0, 7);
-      c.fillStyle = lit ? "#fff" : "#43368a";
+      c.fillStyle = lit ? "#fff" : "#493e82";
       c.fill();
       c.restore();
     }
@@ -102,7 +102,7 @@ export const flat: Look = {
     }
   },
 
-  cover(c, f, img, x, y, s) {
+  cover(c, f, img, x, y, s, rest) {
     c.beginPath();
     c.roundRect(x, y, s, s, 7);
     c.save();
@@ -111,9 +111,16 @@ export const flat: Look = {
     if (ready(img)) c.drawImage(img, x, y, s, s);
     else c.fill();
     c.restore();
+    // black outline on the rim, turning to a thin white one as it comes to rest beside the title
+    c.globalAlpha = 1 - rest;
+    c.strokeStyle = "#000";
+    c.lineWidth = line(f, 3);
+    c.stroke();
+    c.globalAlpha = rest;
     c.strokeStyle = "#fff";
     c.lineWidth = line(f, 2);
     c.stroke();
+    c.globalAlpha = 1;
   },
 
   top: pointer,
