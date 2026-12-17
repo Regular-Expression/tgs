@@ -104,7 +104,7 @@ void main() {
   P = vec2(dot(P, uT), dot(P, uD));
   if (dot(P, P) < 3600.) {
     float ca = cos(uFlick), sa = sin(uFlick);
-    vec2 Q = mat2(ca, -sa, sa, ca) * P, drop = 6. * vec2(uT.y, uD.y);
+    vec2 Q = mat2(ca, sa, -sa, ca) * P, drop = 6. * vec2(uT.y, uD.y);
     col = over(vec4(0., 0., 0., .42 * smoothstep(10., -5., tri(Q - drop * 1.7 - vec2(2., 0.)))), col);
     float under = min(tri(Q - drop), min(tri(Q - drop * .66), tri(Q - drop * .33)));
     col = over(pre(shade(normalize(vec3(0., .7, .5)), POINTER * .6, 0., .5), aa(under)), col);
