@@ -110,8 +110,6 @@ void main() {
     float d = tri(Q), h = .6, b = pow(clamp(1. + d / 7., 0., 1.), 1.5);
     vec2 g = vec2(tri(Q + vec2(h, 0.)) - tri(Q - vec2(h, 0.)), tri(Q + vec2(0., h)) - tri(Q - vec2(0., h))) / (2. * h);
     col = over(pre(shade(normalize(vec3((g.x * uT + g.y * uD) * b * 1.15, 1.)), BUTTON, 0., .55), aa(d)), col);
-    vec2 pin = Q - vec2(0., -9.), m = (pin.x * uT + pin.y * uD) / 3.6;
-    col = over(pre(shade(normalize(vec3(m, sqrt(max(1. - dot(m, m), .03)))), vec3(.95), 1., 1.), aa(length(pin) - 3.6)), col);
   }
 
   // ---- click wheel: a flush matte ring round a dished button ----
