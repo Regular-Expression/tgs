@@ -55,7 +55,8 @@ html:has(.root) main {
 .pad:active {
   cursor: grabbing;
 }
-.shuffle {
+/* The click wheel. Its ring and button are drawn on the canvas; these are the marks and the hit areas. */
+.clicks {
   position: absolute;
   left: calc(var(--hub-x) - var(--pad-x));
   top: var(--hub-y);
@@ -63,17 +64,88 @@ html:has(.root) main {
   height: var(--hub);
   transform: translate(-50%, -50%);
   border-radius: 50%;
+}
+.clicks > * {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.clicks button {
+  width: 32%;
+  height: 32%;
+  border-radius: 50%;
   display: grid;
   place-items: center;
 }
-.shuffle svg {
+.clicks svg {
   width: 42%;
+  fill: currentColor;
+}
+.clicks .prev:active svg,
+.clicks .next:active svg {
+  opacity: 0.6;
+}
+.clicks .prev {
+  left: 15%;
+}
+.clicks .next {
+  left: 85%;
+}
+.clicks .label {
+  top: 82%;
+  font-family: var(--font-bitcount-filled);
+  font-size: calc(var(--hub) * 0.1 - 1px);
+  line-height: 1;
+  word-spacing: -0.28em;
+  text-transform: uppercase;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.clicks .shuffle {
+  width: 40%;
+  height: 40%;
+}
+.clicks .shuffle svg {
+  width: 44%;
   fill: none;
-  stroke: #1c143c;
+  stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: square;
 }
-.shuffle:focus-visible,
+/* The flat wheel has no ring, so its white middle is all button. */
+.root[data-look="flat"] .clicks .shuffle {
+  width: 100%;
+  height: 100%;
+  color: #1c143c;
+}
+.root[data-look="flat"] .clicks .shuffle svg {
+  width: 42%;
+}
+/* Side-on, the wheel turns up and down and its right edge is off the screen. */
+.root[data-layout="side"] .clicks .prev {
+  left: 50%;
+  top: 15%;
+}
+.root[data-layout="side"] .clicks .next {
+  left: 50%;
+  top: 85%;
+}
+.root[data-layout="side"] .clicks :is(.prev, .next) svg {
+  rotate: 90deg;
+}
+.root[data-layout="side"] .clicks .label {
+  left: 15%;
+  top: 50%;
+  font-size: calc(var(--hub) * 0.065 - 1px);
+}
+/* Two lines under the button on a phone, three beside it on desktop. */
+.clicks .label span:last-child,
+.root[data-layout="side"] .clicks .label span {
+  display: block;
+}
+.clicks button:focus-visible,
 .cover:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;

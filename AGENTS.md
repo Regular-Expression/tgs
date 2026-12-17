@@ -39,6 +39,7 @@ One long scroll drives everything: read a review, the wheel turns, read the next
 route group so it skips the `feature/` nav layout. Shared code is in `(wheel)/_wheel/`; each route is
 just a query passed to `wheelPage()`:
 - `/feature/2026` — live `yearEndAlbum` entries; a 404 until the first is published.
+- `/feature/2026/flat` — the same entries on the original flat wheel, unlinked and noindexed.
 - `/feature/2025/wheel` — the 2025 `albums`, unlinked and noindexed. `/feature/2025` is still the real page.
 
 - **`wheel.ts`** — all motion, layout and canvas drawing (no React state). Scroll position maps to an
@@ -54,7 +55,12 @@ just a query passed to `wheelPage()`:
   moving `v`, and `land()` sets the real position before switching it back on.
   **Order is random**: `mixed()` reorders `reviews` in the browser on every visit and every shuffle press, so
   DOM order isn't wheel order; go through `layers`. The bare path opens on a random album, a slug on its own.
-- **`WheelReviews.tsx`** — renders every review once as a layer; `blink` toggles the idle rim lights.
+- **`look.ts`** — what a look has to draw; `glass.ts` and `flat.ts` are the two, picked by `look` in `wheelPage()`.
+  `glass.ts` (the default) lights the wheel and its iPod-style click wheel in one WebGL fragment shader on its own
+  canvas, with names and covers on a 2D canvas above. With no WebGL, or while the context is lost, `plain()` draws it
+  flat. Brand purple is only on the centre button; the light in the picked wedge is the page colour, brightened.
+  `flat.ts` is the original brand-coloured wheel.
+- **`WheelReviews.tsx`** — renders every review once as a layer, plus the click wheel's buttons (previous, next, shuffle).
 
 ### Blog byline + reader background switch (`blog/[...slug]`)
 Each post can carry a custom `bgColor` (Sanity, `@sanity/color-input`). On the post page:

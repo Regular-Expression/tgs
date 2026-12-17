@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PortableText, PortableTextComponents } from "next-sanity";
 import { sanityFetch } from "@/app/client";
 import WheelReviews from "./WheelReviews";
-import type { Review } from "./wheel";
+import type { LookName, Review } from "./wheel";
 
 /** What a year's query has to return for each album. The wheel shuffles them itself. */
 export type Row = {
@@ -62,12 +62,14 @@ export function wheelPage({
   base,
   query,
   hidden = false,
+  look = "glass",
 }: {
   year: number;
   base: string;
   query: string;
   /** Keep it out of search engines. */
   hidden?: boolean;
+  look?: LookName;
 }) {
   const getRows = () => sanityFetch<Row[]>({ query });
 
@@ -106,6 +108,7 @@ export function wheelPage({
         base={base}
         reviews={reviews}
         start={start}
+        look={look}
         bodies={rows.map((r) => (
           <PortableText key={r.slug} value={tidy(r.body)} components={components} />
         ))}
