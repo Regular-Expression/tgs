@@ -51,6 +51,7 @@ just a query passed to `wheelPage()`:
   wheel side-on at the right). The list loops: each end holds a copy of the other, swapped for the
   real one on landing. Going back takes a firmer pull (`NUDGE_BACK`) and lands at the top of the review.
   A swipe that starts mid-review stops at its end (`fromEnd`), so the last lines can be read; the next one turns.
+  A thumb that stays down and keeps pulling (`PUSH`) turns it without lifting.
   **Never set `scrollTop` while native scrolling is live**: iOS keeps its momentum and writes it back over
   ours. Once the finger lifts inside a turn, `takeOver()` switches native scroll off, plays the turn by
   moving `v`, and `land()` sets the real position before switching it back on.

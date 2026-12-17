@@ -31,6 +31,7 @@ const NUDGE_ON = 24;
 const NUDGE_BACK = 80;
 const FLING = 850; // ms a flung desktop wheel takes to lose most of its speed
 const END_ROOM = 70; // px of the space under a review that can still be off screen with all its text showing
+const PUSH = 50; // px into a turn a thumb has to keep pulling for a swipe from mid-review to count
 const CARRY = 130; // ms of a flick's speed that counts toward the pull above
 
 const DARK = "#3D3564";
@@ -725,6 +726,8 @@ export class Wheel {
         // pulling, so there the turn has to be pulled far enough first.
         const { i, t } = this.at(top);
         const pulling = now - this.lastWheel < 140;
+        // A thumb still down and still pulling means it, wherever it started.
+        if (this.touching && (i > this.touchAlbum || t * TURN > PUSH)) this.fromEnd = true;
         if (!this.fromEnd && !this.touching && i > this.touchAlbum) {
           // one big scroll step can clear the whole turn between frames
           const stop = this.readOf(this.touchAlbum) + REST;
