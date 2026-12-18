@@ -239,26 +239,26 @@ export class VideoPainter {
     if (side === "bottom") {
       if (this.logo) c.drawImage(this.logo, W / 2 - 61, 33, 122, 72);
       const small: Chip = { px: 32, padX: 18, padTop: 8, padBottom: 6 };
-      const px = 142;
-      const lines = ["OUR TOP 50", "ALBUMS"];
+      const px = 112;
+      const lines = ["OUR TOP 50", "ALBUMS OF 2026"];
       const tag = this.chipSize(c, chip, small);
       lines.forEach((line, j) => {
-        const wide = this.titleWidth(c, line, px) + (j ? 26 + tag.w : 0);
+        const wide = this.titleWidth(c, line, px) + (j ? 22 + tag.w : 0);
         const base = this.baseline(c, `${px}px "${TITLE}"`, 135 + j * px * 0.98, px * 0.98);
         const x = W / 2 - wide / 2;
         this.title(c, line, px, x, base);
         // sits in the upper half of the capitals, like an inline tag
-        if (j) this.chip(c, chip, small, x + wide - tag.w, base - px * 0.36 - tag.h / 2 - 9);
+        if (j) this.chip(c, chip, small, x + wide - tag.w, base - px * 0.36 - tag.h / 2 - 7);
       });
-      this.cover(c, album, 60, 462, 150, fade);
-      this.named(c, album, 240, 538, 780, true, fade);
+      this.cover(c, album, 60, 404, 150, fade);
+      this.named(c, album, 240, 479, 780, true, fade);
       return;
     }
     const x = side === "left" ? 660 : 60;
     if (this.logo) c.drawImage(this.logo, side === "left" ? 898 : 56, side === "left" ? 125 : 33, 122, 72);
-    const px = 96;
-    ["OUR", "TOP 50", "ALBUMS"].forEach((line, j) =>
-      this.title(c, line, px, x, this.baseline(c, `${px}px "${TITLE}"`, 386 + j * px * 0.98, px * 0.98)),
+    const px = 88;
+    ["OUR", "TOP 50", "ALBUMS", "OF 2026"].forEach((line, j) =>
+      this.title(c, line, px, x, this.baseline(c, `${px}px "${TITLE}"`, 323 + j * px * 0.98, px * 0.98)),
     );
     const big: Chip = { px: 44, padX: 24, padTop: 10, padBottom: 8 };
     this.chip(c, chip, big, x + 360 - this.chipSize(c, chip, big).w, 704);
