@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CardAlbum, CardOptions, CardPainter, CardResult, Format, H, MAX_TEXT, MIN_TEXT, W, WheelSize } from "./card";
+import {
+  CardAlbum,
+  CardOptions,
+  CardPainter,
+  CardResult,
+  Format,
+  H,
+  MAX_TEXT,
+  MIN_TEXT,
+  W,
+  WheelSize,
+} from "./card";
 import styles from "./cards.module.css";
 
 const STORE = "tgs-card-maker";
@@ -17,16 +28,23 @@ type Saved = Record<string, Partial<CardOptions>>;
 export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
   // every picker reads A to Z; which albums sit round the wheel by default is still random
   const sorted = useMemo(
-    () => [...albums].sort((a, b) => a.album.localeCompare(b.album, "en", { sensitivity: "base" })),
+    () =>
+      [...albums].sort((a, b) =>
+        a.album.localeCompare(b.album, "en", { sensitivity: "base" }),
+      ),
     [albums],
   );
-  const bySlug = useMemo(() => new Map(albums.map((a) => [a.slug, a])), [albums]);
+  const bySlug = useMemo(
+    () => new Map(albums.map((a) => [a.slug, a])),
+    [albums],
+  );
   const [slug, setSlug] = useState(sorted[0]?.slug ?? "");
   const [saved, setSaved] = useState<Saved>({});
   const [loaded, setLoaded] = useState(false);
   const [counter, setCounter] = useState(false);
   const [format, setFormat] = useState<Format>("post");
   const [find, setFind] = useState("");
+  const [listed, setListed] = useState(true); // the review list can be folded away
   const [result, setResult] = useState<CardResult | null>(null);
   const [busy, setBusy] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -43,10 +61,14 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
     }
     return { wheel: "large", around, size: null, color: null };
   };
-  const optionsFor = (s: string): CardOptions => ({ ...defaults(s), ...saved[s] });
+  const optionsFor = (s: string): CardOptions => ({
+    ...defaults(s),
+    ...saved[s],
+  });
   const album = bySlug.get(slug);
   const opts = optionsFor(slug);
-  const set = (change: Partial<CardOptions>) => setSaved((all) => ({ ...all, [slug]: { ...all[slug], ...change } }));
+  const set = (change: Partial<CardOptions>) =>
+    setSaved((all) => ({ ...all, [slug]: { ...all[slug], ...change } }));
 
   useEffect(() => {
     painter.current = new CardPainter();
@@ -80,7 +102,9 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
         canvas.current.getContext("2d")!.drawImage(scratch, 0, 0);
         setResult(r);
       })
-      .catch((e) => !stale && setBusy(`Couldn't draw this card: ${e?.message ?? e}`));
+      .catch(
+        (e) => !stale && setBusy(`Couldn't draw this card: ${e?.message ?? e}`),
+      );
     return () => {
       stale = true;
     };
@@ -89,14 +113,25 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
 
   const png = async (a: CardAlbum) => {
     const out = document.createElement("canvas");
-    await painter.current!.draw(out, a, optionsFor(a.slug), bySlug, false, format); // never with the counter
-    return new Promise<Blob>((ok, no) => out.toBlob((b) => (b ? ok(b) : no(new Error("no image"))), "image/png"));
+    await painter.current!.draw(
+      out,
+      a,
+      optionsFor(a.slug),
+      bySlug,
+      false,
+      format,
+    ); // never with the counter
+    return new Promise<Blob>((ok, no) =>
+      out.toBlob((b) => (b ? ok(b) : no(new Error("no image"))), "image/png"),
+    );
   };
-  const name = (a: CardAlbum) => `${String(albums.indexOf(a) + 1).padStart(2, "0")}-${a.slug}${format === "story" ? "-story" : ""}.png`;
+  const name = (a: CardAlbum) =>
+    `${String(albums.indexOf(a) + 1).padStart(2, "0")}-${a.slug}${format === "story" ? "-story" : ""}.png`;
   // Phones get the share sheet, which has Save Image, so a card goes straight to Photos.
   const share = async (list: CardAlbum[]) => {
     const files: File[] = [];
-    for (const a of list) files.push(new File([await png(a)], name(a), { type: "image/png" }));
+    for (const a of list)
+      files.push(new File([await png(a)], name(a), { type: "image/png" }));
     if (!navigator.canShare?.({ files })) return false;
     try {
       await navigator.share({ files });
@@ -114,12 +149,19 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
   };
   const download = async (list: CardAlbum[]) => {
     try {
-      if (matchMedia("(pointer: coarse)").matches && typeof navigator.share === "function") {
+      if (
+        matchMedia("(pointer: coarse)").matches &&
+        typeof navigator.share === "function"
+      ) {
         setBusy("Getting it ready…");
         if (await share(list)) return setBusy("");
       }
       for (const [i, a] of list.entries()) {
-        setBusy(list.length > 1 ? `Exporting ${i + 1} of ${list.length}…` : "Exporting…");
+        setBusy(
+          list.length > 1
+            ? `Exporting ${i + 1} of ${list.length}…`
+            : "Exporting…",
+        );
         save(await png(a), a);
         if (list.length > 1) await new Promise((r) => setTimeout(r, 350)); // browsers drop downloads fired together
       }
@@ -129,51 +171,90 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
     }
   };
 
-  if (!album) return <p className={styles.empty}>No 2026 reviews are published yet.</p>;
-  const shown = sorted.filter((a) => `${a.album} ${a.artist} ${a.reviewer}`.toLowerCase().includes(find.toLowerCase()));
-  const length = album.paras.reduce((n, p) => n + p.reduce((m, r) => m + r.text.length, 0), 0);
+  if (!album)
+    return <p className={styles.empty}>No 2026 reviews are published yet.</p>;
+  const shown = sorted.filter((a) =>
+    `${a.album} ${a.artist} ${a.reviewer}`
+      .toLowerCase()
+      .includes(find.toLowerCase()),
+  );
+  const length = album.paras.reduce(
+    (n, p) => n + p.reduce((m, r) => m + r.text.length, 0),
+    0,
+  );
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-listed={listed}>
       <aside className={styles.list}>
         <div className={styles.seg} role="group" aria-label="Size to make">
-          <button aria-pressed={format === "post"} onClick={() => setFormat("post")}>
+          <button
+            aria-pressed={format === "post"}
+            onClick={() => setFormat("post")}
+          >
             Post
           </button>
-          <button aria-pressed={format === "story"} onClick={() => setFormat("story")}>
+          <button
+            aria-pressed={format === "story"}
+            onClick={() => setFormat("story")}
+          >
             Story
           </button>
         </div>
-        <input
-          className={styles.find}
-          type="search"
-          placeholder={`Find in ${albums.length} reviews`}
-          aria-label="Find a review"
-          value={find}
-          onChange={(e) => setFind(e.target.value)}
-        />
-        <ul>
-          {shown.map((a) => (
-            <li key={a.slug}>
-              <button aria-current={a.slug === slug} onClick={() => setSlug(a.slug)}>
-                <span>{a.album}</span>
-                <small>{a.artist}</small>
-                <small>Review by {a.reviewer}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <button
+          className={styles.fold}
+          aria-expanded={listed}
+          onClick={() => setListed(!listed)}
+        >
+          <span>{listed ? "Hide reviews" : album.album}</span>
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2 4l4 4 4-4" />
+          </svg>
+        </button>
+        {listed && (
+          <>
+            <input
+              className={styles.find}
+              type="search"
+              placeholder={`Find in ${albums.length} reviews`}
+              aria-label="Find a review"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+            />
+            <ul>
+              {shown.map((a) => (
+                <li key={a.slug}>
+                  <button
+                    aria-current={a.slug === slug}
+                    onClick={() => setSlug(a.slug)}
+                  >
+                    <span>{a.album}</span>
+                    <small>{a.artist}</small>
+                    <small>Review by {a.reviewer}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </aside>
 
       <main className={styles.stage}>
-        <canvas ref={canvas} width={W} height={H} className={styles.card} aria-label={`Card for ${album.album}`} />
+        <canvas
+          ref={canvas}
+          width={W}
+          height={H}
+          className={styles.card}
+          aria-label={`Card for ${album.album}`}
+        />
       </main>
 
       <aside className={styles.panel}>
         <h1>{album.album}</h1>
         <p className={styles.note}>
           {album.artist} · {length.toLocaleString()} characters
-          {result?.cut && <span className={styles.warn}> · Full review only on site</span>}
+          {result?.cut && (
+            <span className={styles.warn}> · Full review only on site</span>
+          )}
         </p>
 
         <fieldset>
@@ -188,7 +269,11 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
               onChange={(e) => set({ size: Number(e.target.value) })}
             />
           </label>
-          <button className={styles.link} disabled={opts.size === null} onClick={() => set({ size: null })}>
+          <button
+            className={styles.link}
+            disabled={opts.size === null}
+            onClick={() => set({ size: null })}
+          >
             Auto size
           </button>
         </fieldset>
@@ -197,7 +282,11 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
           <legend>Wheel</legend>
           <div className={styles.seg}>
             {SIZES.map(([id, label]) => (
-              <button key={id} aria-pressed={opts.wheel === id} onClick={() => set({ wheel: id })}>
+              <button
+                key={id}
+                aria-pressed={opts.wheel === id}
+                onClick={() => set({ wheel: id })}
+              >
                 {label}
               </button>
             ))}
@@ -208,7 +297,13 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
                 <span>{label}</span>
                 <select
                   value={opts.around[i] ?? ""}
-                  onChange={(e) => set({ around: opts.around.map((s, j) => (j === i ? e.target.value || null : s)) })}
+                  onChange={(e) =>
+                    set({
+                      around: opts.around.map((s, j) =>
+                        j === i ? e.target.value || null : s,
+                      ),
+                    })
+                  }
                 >
                   <option value="">Empty</option>
                   {sorted
@@ -234,14 +329,22 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
             />
           </label>
           {opts.color && (
-            <button className={styles.link} onClick={() => set({ color: null })}>
+            <button
+              className={styles.link}
+              onClick={() => set({ color: null })}
+            >
               Use the cover&rsquo;s colour
             </button>
           )}
         </fieldset>
 
         <label className={styles.check}>
-          <input type="checkbox" checked={counter && format === "post"} disabled={format === "story"} onChange={(e) => setCounter(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={counter && format === "post"}
+            disabled={format === "story"}
+            onChange={(e) => setCounter(e.target.checked)}
+          />
           Show Instagram&rsquo;s 1/X in the preview
         </label>
 
@@ -249,10 +352,18 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
           <button className={styles.primary} onClick={() => download([album])}>
             Download PNG
           </button>
-          <button onClick={() => download(albums)}>Download all {albums.length}</button>
+          <button onClick={() => download(albums)}>
+            Download all {albums.length}
+          </button>
           <button
             className={styles.link}
-            onClick={() => setSaved((all) => Object.fromEntries(Object.entries(all).filter(([s]) => s !== slug)))}
+            onClick={() =>
+              setSaved((all) =>
+                Object.fromEntries(
+                  Object.entries(all).filter(([s]) => s !== slug),
+                ),
+              )
+            }
           >
             Reset this card
           </button>
