@@ -179,10 +179,6 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
       .toLowerCase()
       .includes(find.toLowerCase()),
   );
-  const length = album.paras.reduce(
-    (n, p) => n + p.reduce((m, r) => m + r.text.length, 0),
-    0,
-  );
 
   // text size: first thing in the settings on desktop, above everything on a phone
   const sizer = (where: string) => (
@@ -282,12 +278,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
       </main>
 
       <aside className={styles.panel}>
-        <p className={styles.note}>
-          {album.artist} · {length.toLocaleString()} characters
-          {result?.cut && (
-            <span className={styles.warn}> · Full review only on site</span>
-          )}
-        </p>
+        {result?.cut && <p className={styles.warn}>Full review only on site</p>}
 
         {sizer(styles.desk)}
 
