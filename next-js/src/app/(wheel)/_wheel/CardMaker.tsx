@@ -130,7 +130,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
   };
 
   if (!album) return <p className={styles.empty}>No 2026 reviews are published yet.</p>;
-  const shown = sorted.filter((a) => `${a.album} ${a.artist}`.toLowerCase().includes(find.toLowerCase()));
+  const shown = sorted.filter((a) => `${a.album} ${a.artist} ${a.reviewer}`.toLowerCase().includes(find.toLowerCase()));
   const length = album.paras.reduce((n, p) => n + p.reduce((m, r) => m + r.text.length, 0), 0);
 
   return (
@@ -158,6 +158,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
               <button aria-current={a.slug === slug} onClick={() => setSlug(a.slug)}>
                 <span>{a.album}</span>
                 <small>{a.artist}</small>
+                <small>Review by {a.reviewer}</small>
               </button>
             </li>
           ))}

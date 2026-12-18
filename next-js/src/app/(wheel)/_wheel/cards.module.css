@@ -49,6 +49,7 @@
   border-radius: 8px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   text-align: left;
 }
 .list li button:hover {
@@ -57,6 +58,12 @@
 .list li button[aria-current="true"] {
   background: #6c5cbe;
   color: #fff;
+}
+.list span,
+.list small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .list small {
   font-size: 12px;

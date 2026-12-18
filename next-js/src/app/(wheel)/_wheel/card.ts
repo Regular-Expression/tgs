@@ -140,9 +140,9 @@ export class CardPainter {
     // where the card ends, in the post's own coordinates
     const end = story ? STORY.height - down - STORY.foot : H;
     const fade = [end - FADE[0], end - FADE[1]];
-    if (opts.wheel !== "off") this.wheel(c, lay.bottom + down, color, album, around, rim, story);
+    if (opts.wheel !== "off") this.wheel(c, lay.bottom + down, color, album, around, rim);
     c.translate(0, down); // everything else is laid out as on a post
-    c.drawImage(logo, M - 4, 33, 122, 72);
+    if (!story) c.drawImage(logo, M - 4, 33, 122, 72); // a story carries the account name already
     this.header(c, album, cover, lay);
 
     // the review: as big as fits, down to MIN_TEXT; past that it runs on and fades out
@@ -203,7 +203,7 @@ export class CardPainter {
   }
 
   /** The site's wheel coming in from the top, this album's slice lit in its colour. */
-  private wheel(c: Ctx, bottom: number, color: string, album: CardAlbum, around: (CardAlbum | null)[], rim: (HTMLImageElement | null)[], story = false) {
+  private wheel(c: Ctx, bottom: number, color: string, album: CardAlbum, around: (CardAlbum | null)[], rim: (HTMLImageElement | null)[]) {
     const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
     const hi = Math.max(...rgb, 1);
     const frame: Frame = {
@@ -234,9 +234,8 @@ export class CardPainter {
     const slots = [around[0], around[1], album, around[2], around[3]];
     c.font = this.font(16, 500);
     slots.forEach((a, i) => {
+      if (!a) return;
       const n = i - 2;
-      // on a story the logo sits where the far left name would be
-      if (!a || (story && n === -2)) return;
       let name = a.album;
       if (c.measureText(name).width > 100) {
         while (name.length > 1 && c.measureText(name + "…").width > 100) name = name.slice(0, -1).trim();
