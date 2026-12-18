@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CardAlbum, CardOptions, CardPainter, CardResult, H, MAX_TEXT, MIN_TEXT, W, WheelSize } from "./card";
+import { CardAlbum, CardOptions, CardPainter, CardResult, Format, H, MAX_TEXT, MIN_TEXT, W, WheelSize } from "./card";
 import styles from "./cards.module.css";
 
 const STORE = "tgs-card-maker";
@@ -25,6 +25,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
   const [saved, setSaved] = useState<Saved>({});
   const [loaded, setLoaded] = useState(false);
   const [counter, setCounter] = useState(false);
+  const [format, setFormat] = useState<Format>("post");
   const [find, setFind] = useState("");
   const [result, setResult] = useState<CardResult | null>(null);
   const [busy, setBusy] = useState("");
@@ -64,16 +65,18 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
     if (loaded) localStorage.setItem(STORE, JSON.stringify(saved));
   }, [saved, loaded]);
 
-  const key = JSON.stringify([slug, opts, counter, loaded]);
+  const key = JSON.stringify([slug, opts, counter, loaded, format]);
   useEffect(() => {
     if (!album || !canvas.current || !painter.current) return;
     let stale = false;
     // drawn off screen first, so a slow cover never leaves the preview half painted
     const scratch = document.createElement("canvas");
     painter.current
-      .draw(scratch, album, opts, bySlug, counter)
+      .draw(scratch, album, opts, bySlug, counter, format)
       .then((r) => {
         if (stale || !canvas.current) return;
+        canvas.current.width = scratch.width;
+        canvas.current.height = scratch.height;
         canvas.current.getContext("2d")!.drawImage(scratch, 0, 0);
         setResult(r);
       })
@@ -86,10 +89,10 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
 
   const png = async (a: CardAlbum) => {
     const out = document.createElement("canvas");
-    await painter.current!.draw(out, a, optionsFor(a.slug), bySlug); // never with the counter
+    await painter.current!.draw(out, a, optionsFor(a.slug), bySlug, false, format); // never with the counter
     return new Promise<Blob>((ok, no) => out.toBlob((b) => (b ? ok(b) : no(new Error("no image"))), "image/png"));
   };
-  const name = (a: CardAlbum) => `${String(albums.indexOf(a) + 1).padStart(2, "0")}-${a.slug}.png`;
+  const name = (a: CardAlbum) => `${String(albums.indexOf(a) + 1).padStart(2, "0")}-${a.slug}${format === "story" ? "-story" : ""}.png`;
   // Phones get the share sheet, which has Save Image, so a card goes straight to Photos.
   const share = async (list: CardAlbum[]) => {
     const files: File[] = [];
@@ -133,6 +136,14 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
   return (
     <div className={styles.root}>
       <aside className={styles.list}>
+        <div className={styles.seg} role="group" aria-label="Size to make">
+          <button aria-pressed={format === "post"} onClick={() => setFormat("post")}>
+            Post
+          </button>
+          <button aria-pressed={format === "story"} onClick={() => setFormat("story")}>
+            Story
+          </button>
+        </div>
         <input
           className={styles.find}
           type="search"
@@ -229,7 +240,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
         </fieldset>
 
         <label className={styles.check}>
-          <input type="checkbox" checked={counter} onChange={(e) => setCounter(e.target.checked)} />
+          <input type="checkbox" checked={counter && format === "post"} disabled={format === "story"} onChange={(e) => setCounter(e.target.checked)} />
           Show Instagram&rsquo;s 1/X in the preview
         </label>
 

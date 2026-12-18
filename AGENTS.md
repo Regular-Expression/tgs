@@ -64,7 +64,7 @@ just a query passed to `wheelPage()`:
   `flat.ts` is the same wheel unlit, in two paints: `flat` (brand colours, rim lights) and `flat-black`.
 - **`card.ts` + `CardMaker.tsx`** — the Instagram card maker at `/feature/2026/export`, unlinked and noindexed.
   Draws 1080x1440 cards on a canvas with the same wheel, picks a text size per review (47px down to
-  28px, then fades out with a read-more line) and exports PNGs (the share sheet on phones, so they save to Photos). Settings per album live in localStorage.
+  28px, then fades out with a read-more line) and exports PNGs as posts or 1080x1920 stories (the share sheet on phones, so they save to Photos). Settings per album live in localStorage.
 - **`WheelReviews.tsx`** — renders every review once as a layer, plus the click wheel's buttons (previous, next, shuffle).
 
 ### Blog byline + reader background switch (`blog/[...slug]`)

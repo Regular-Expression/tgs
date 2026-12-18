@@ -29,6 +29,9 @@ export type CardResult = { size: number; cut: boolean; color: string };
 
 export const W = 1080;
 export const H = 1440;
+export type Format = "post" | "story";
+/** A story is the post moved down clear of Instagram's header, with more wheel above and spare colour below. */
+export const STORY = { height: 1920, down: 230 };
 export const MAX_TEXT = 47;
 export const MIN_TEXT = 28; // about 10pt on a phone; below this a review is cut short instead
 
@@ -114,6 +117,7 @@ export class CardPainter {
     opts: CardOptions,
     albums: Map<string, CardAlbum>,
     counter = false,
+    format: Format = "post",
   ): Promise<CardResult> {
     await this.fonts;
     const lay = LAYOUT[opts.wheel];
@@ -122,14 +126,17 @@ export class CardPainter {
     const around = opts.wheel === "large" ? opts.around.map((s) => (s ? (albums.get(s) ?? null) : null)) : [];
     const rim = await Promise.all(around.map((a) => (a ? this.image(a.art) : null)));
 
+    const story = format === "story";
+    const down = story ? STORY.down : 0;
     canvas.width = W;
-    canvas.height = H;
+    canvas.height = story ? STORY.height : H;
     const c = canvas.getContext("2d")!;
     c.fillStyle = color;
-    c.fillRect(0, 0, W, H);
+    c.fillRect(0, 0, W, canvas.height);
     c.textBaseline = "alphabetic";
 
-    if (opts.wheel !== "off") this.wheel(c, lay.bottom, color, album, around, rim);
+    if (opts.wheel !== "off") this.wheel(c, lay.bottom + down, color, album, around, rim);
+    c.translate(0, down); // everything else is laid out as on a post
     c.drawImage(logo, M - 4, 33, 122, 72);
     this.header(c, album, cover, lay);
 
@@ -161,7 +168,7 @@ export class CardPainter {
       c.fillStyle = fade;
       c.fillRect(0, FADE[0], W, FADE[1] - FADE[0]);
       c.fillStyle = color;
-      c.fillRect(0, FADE[1], W, H - FADE[1]);
+      c.fillRect(0, FADE[1], W, canvas.height);
       c.fillStyle = "#fff";
       c.font = this.font(34, 700);
       c.textAlign = "center";
@@ -175,7 +182,7 @@ export class CardPainter {
     c.fillText(`Written by ${album.reviewer}`, W - M, H - 59);
     c.textAlign = "left";
 
-    if (counter) {
+    if (counter && !story) {
       // Instagram's own 1/X, to check the logo lines up with it. Never exported.
       c.fillStyle = "rgba(0,0,0,0.62)";
       c.beginPath();
