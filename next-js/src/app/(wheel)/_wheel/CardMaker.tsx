@@ -80,6 +80,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
         // start fresh
       }
       setLoaded(true);
+      if (matchMedia("(max-width: 820px)").matches) setListed(false);
     });
     return () => painter.current?.destroy();
   }, []);
@@ -183,33 +184,60 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
     0,
   );
 
+  // text size: first thing in the settings on desktop, above everything on a phone
+  const sizer = (where: string) => (
+    <fieldset className={where}>
+      <legend>Review text</legend>
+      <label className={styles.row}>
+        <span>{opts.size ?? result?.size ?? MIN_TEXT}px</span>
+        <input
+          type="range"
+          min={22}
+          max={MAX_TEXT}
+          value={opts.size ?? result?.size ?? MIN_TEXT}
+          onChange={(e) => set({ size: Number(e.target.value) })}
+        />
+      </label>
+      <button
+        className={styles.link}
+        disabled={opts.size === null}
+        onClick={() => set({ size: null })}
+      >
+        Auto size
+      </button>
+    </fieldset>
+  );
+
   return (
     <div className={styles.root} data-listed={listed}>
       <aside className={styles.list}>
-        <div className={styles.seg} role="group" aria-label="Size to make">
+        {sizer(styles.phone)}
+        <div className={styles.bar}>
+          <div className={styles.seg} role="group" aria-label="Size to make">
+            <button
+              aria-pressed={format === "post"}
+              onClick={() => setFormat("post")}
+            >
+              Post
+            </button>
+            <button
+              aria-pressed={format === "story"}
+              onClick={() => setFormat("story")}
+            >
+              Story
+            </button>
+          </div>
           <button
-            aria-pressed={format === "post"}
-            onClick={() => setFormat("post")}
+            className={styles.fold}
+            aria-expanded={listed}
+            onClick={() => setListed(!listed)}
           >
-            Post
-          </button>
-          <button
-            aria-pressed={format === "story"}
-            onClick={() => setFormat("story")}
-          >
-            Story
+            <span>{listed ? "Hide reviews" : album.album}</span>
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2 4l4 4 4-4" />
+            </svg>
           </button>
         </div>
-        <button
-          className={styles.fold}
-          aria-expanded={listed}
-          onClick={() => setListed(!listed)}
-        >
-          <span>{listed ? "Hide reviews" : album.album}</span>
-          <svg viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M2 4l4 4 4-4" />
-          </svg>
-        </button>
         {listed && (
           <>
             <input
@@ -225,7 +253,12 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
                 <li key={a.slug}>
                   <button
                     aria-current={a.slug === slug}
-                    onClick={() => setSlug(a.slug)}
+                    onClick={() => {
+                      setSlug(a.slug);
+                      // on a phone the list is in the way once you've picked
+                      if (matchMedia("(max-width: 820px)").matches)
+                        setListed(false);
+                    }}
                   >
                     <span>{a.album}</span>
                     <small>{a.artist}</small>
@@ -257,26 +290,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
           )}
         </p>
 
-        <fieldset>
-          <legend>Review text</legend>
-          <label className={styles.row}>
-            <span>{opts.size ?? result?.size ?? MIN_TEXT}px</span>
-            <input
-              type="range"
-              min={22}
-              max={MAX_TEXT}
-              value={opts.size ?? result?.size ?? MIN_TEXT}
-              onChange={(e) => set({ size: Number(e.target.value) })}
-            />
-          </label>
-          <button
-            className={styles.link}
-            disabled={opts.size === null}
-            onClick={() => set({ size: null })}
-          >
-            Auto size
-          </button>
-        </fieldset>
+        {sizer(styles.desk)}
 
         <fieldset>
           <legend>Wheel</legend>
