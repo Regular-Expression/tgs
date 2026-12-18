@@ -282,7 +282,6 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
       </main>
 
       <aside className={styles.panel}>
-        <h1>{album.album}</h1>
         <p className={styles.note}>
           {album.artist} · {length.toLocaleString()} characters
           {result?.cut && (

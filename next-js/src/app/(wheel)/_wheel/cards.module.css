@@ -85,10 +85,6 @@
   border-radius: 6px;
   box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
 }
-.panel h1 {
-  font: 26px/1 var(--font-bitcount-filled);
-  word-spacing: -0.28em;
-}
 .note {
   font-size: 13px;
   color: #b4b0c2;
