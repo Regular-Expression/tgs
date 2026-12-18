@@ -65,6 +65,11 @@ just a query passed to `wheelPage()`:
 - **`card.ts` + `CardMaker.tsx`** — the Instagram card maker at `/feature/2026/export`, unlinked and noindexed.
   Draws 1080x1440 cards on a canvas with the same wheel, picks a text size per review (47px down to
   28px, then fades out with a read-more line) and exports PNGs as posts or 1080x1920 stories (the share sheet on phones, so they save to Photos). Settings per album live in localStorage.
+- **`video.ts` + `VideoMaker.tsx`** — the carousel opener videos at `/feature/2026/export/video`, unlinked and noindexed.
+  Three 1080x1440 films (wheel left, bottom, right), each the glass wheel ticking through its albums over a VHS
+  background, one album per 0.8s; every frame is a function of time, so it loops. Which albums go in which video,
+  and their order, is set in the page and kept in localStorage. Download records the canvas in real time with
+  `MediaRecorder` (MP4 where the browser can, else WebM), so the tab has to stay in front.
 - **`WheelReviews.tsx`** — renders every review once as a layer, plus the click wheel's buttons (previous, next, shuffle).
 
 ### Blog byline + reader background switch (`blog/[...slug]`)
