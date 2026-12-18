@@ -30,9 +30,10 @@ export type CardResult = { size: number; cut: boolean; color: string };
 export const W = 1080;
 export const H = 1440;
 export type Format = "post" | "story";
-/** A story is the post moved down, with more wheel above. The usual advice is to keep text and logos out of
- * the top 250px (the header) and the bottom 250px or more (the reply bar, on phones where it overlaps). */
-export const STORY = { height: 1920, down: 230, foot: 250 };
+/** A story is the post moved down, with more wheel above and the review running on below. Sized for 19.5:9
+ * phones (every iPhone since the X bar the SE), where the story's header overlaps about the top 125px of the
+ * image and the reply bar sits underneath it, not over it. */
+export const STORY = { height: 1920, down: 130, foot: 80 };
 export const MAX_TEXT = 47;
 export const MIN_TEXT = 28; // about 10pt on a phone; below this a review is cut short instead
 
