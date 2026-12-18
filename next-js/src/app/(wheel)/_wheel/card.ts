@@ -30,8 +30,9 @@ export type CardResult = { size: number; cut: boolean; color: string };
 export const W = 1080;
 export const H = 1440;
 export type Format = "post" | "story";
-/** A story is the post moved down clear of Instagram's header, with more wheel above and spare colour below. */
-export const STORY = { height: 1920, down: 230 };
+/** A story is the post moved down clear of Instagram's header, with more wheel above and the review running
+ * on to the bottom. */
+export const STORY = { height: 1920, down: 230, foot: 70 };
 export const MAX_TEXT = 47;
 export const MIN_TEXT = 28; // about 10pt on a phone; below this a review is cut short instead
 
@@ -48,7 +49,7 @@ const LAYOUT = {
   large: { bottom: 335, top: 473, cover: 210, title: 76 },
 };
 const FOOT = 112; // kept clear at the bottom for the footer
-const FADE = [1130, 1280]; // a cut review fades out between these
+const FADE = [310, 160]; // a cut review fades out between these, measured up from the bottom
 
 type Word = { pieces: { text: string; em: boolean; w: number }[]; w: number };
 type Ctx = CanvasRenderingContext2D;
@@ -135,14 +136,17 @@ export class CardPainter {
     c.fillRect(0, 0, W, canvas.height);
     c.textBaseline = "alphabetic";
 
-    if (opts.wheel !== "off") this.wheel(c, lay.bottom + down, color, album, around, rim);
+    // where the card ends, in the post's own coordinates
+    const end = story ? STORY.height - down - STORY.foot : H;
+    const fade = [end - FADE[0], end - FADE[1]];
+    if (opts.wheel !== "off") this.wheel(c, lay.bottom + down, color, album, around, rim, story);
     c.translate(0, down); // everything else is laid out as on a post
     c.drawImage(logo, M - 4, 33, 122, 72);
     this.header(c, album, cover, lay);
 
     // the review: as big as fits, down to MIN_TEXT; past that it runs on and fades out
     const top = lay.top + lay.cover + 34;
-    const room = H - FOOT - top;
+    const room = end - FOOT - top;
     let size = opts.size ?? MAX_TEXT;
     let lines = this.wrap(c, album.paras, size);
     while (opts.size === null && size > MIN_TEXT && lines.height > room) lines = this.wrap(c, album.paras, --size);
@@ -150,7 +154,7 @@ export class CardPainter {
     c.fillStyle = "#fff";
     for (const line of lines.rows) {
       const y = top + line.y;
-      if (y - size > (cut ? FADE[1] : H)) break;
+      if (y - size > (cut ? fade[1] : end)) break;
       let x = M;
       for (const word of line.words) {
         for (const piece of word.pieces) {
@@ -162,24 +166,24 @@ export class CardPainter {
       }
     }
     if (cut) {
-      const fade = c.createLinearGradient(0, FADE[0], 0, FADE[1]);
-      fade.addColorStop(0, color + "00");
-      fade.addColorStop(1, color);
-      c.fillStyle = fade;
-      c.fillRect(0, FADE[0], W, FADE[1] - FADE[0]);
+      const veil = c.createLinearGradient(0, fade[0], 0, fade[1]);
+      veil.addColorStop(0, color + "00");
+      veil.addColorStop(1, color);
+      c.fillStyle = veil;
+      c.fillRect(0, fade[0], W, fade[1] - fade[0]);
       c.fillStyle = color;
-      c.fillRect(0, FADE[1], W, canvas.height);
+      c.fillRect(0, fade[1], W, canvas.height);
       c.fillStyle = "#fff";
       c.font = this.font(34, 700);
       c.textAlign = "center";
-      c.fillText("Read the rest on thatgoodsht.com →", W / 2, 1326);
+      c.fillText("Read the rest on thatgoodsht.com →", W / 2, end - 114);
     }
     c.fillStyle = "#fff";
     c.font = this.font(26, 500);
     c.textAlign = "left";
-    c.fillText("Top 50 Albums of 2026", M, H - 59);
+    c.fillText("Top 50 Albums of 2026", M, end - 59);
     c.textAlign = "right";
-    c.fillText(`Written by ${album.reviewer}`, W - M, H - 59);
+    c.fillText(`Written by ${album.reviewer}`, W - M, end - 59);
     c.textAlign = "left";
 
     if (counter && !story) {
@@ -198,7 +202,7 @@ export class CardPainter {
   }
 
   /** The site's wheel coming in from the top, this album's slice lit in its colour. */
-  private wheel(c: Ctx, bottom: number, color: string, album: CardAlbum, around: (CardAlbum | null)[], rim: (HTMLImageElement | null)[]) {
+  private wheel(c: Ctx, bottom: number, color: string, album: CardAlbum, around: (CardAlbum | null)[], rim: (HTMLImageElement | null)[], story = false) {
     const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
     const hi = Math.max(...rgb, 1);
     const frame: Frame = {
@@ -229,8 +233,9 @@ export class CardPainter {
     const slots = [around[0], around[1], album, around[2], around[3]];
     c.font = this.font(16, 500);
     slots.forEach((a, i) => {
-      if (!a) return;
       const n = i - 2;
+      // on a story the logo sits where the far left name would be
+      if (!a || (story && n === -2)) return;
       let name = a.album;
       if (c.measureText(name).width > 100) {
         while (name.length > 1 && c.measureText(name + "…").width > 100) name = name.slice(0, -1).trim();
