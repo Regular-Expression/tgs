@@ -206,6 +206,9 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
               onChange={(e) => set({ size: Number(e.target.value) })}
             />
           </label>
+          <button className={styles.link} disabled={opts.size === null} onClick={() => set({ size: null })}>
+            Auto size
+          </button>
         </fieldset>
 
         <fieldset>
