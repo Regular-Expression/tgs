@@ -30,9 +30,9 @@ export type CardResult = { size: number; cut: boolean; color: string };
 export const W = 1080;
 export const H = 1440;
 export type Format = "post" | "story";
-/** A story is the post moved down clear of Instagram's header, with more wheel above and the review running
- * on to the bottom. */
-export const STORY = { height: 1920, down: 230, foot: 70 };
+/** A story is the post moved down, with more wheel above. The usual advice is to keep text and logos out of
+ * the top 250px (the header) and the bottom 250px or more (the reply bar, on phones where it overlaps). */
+export const STORY = { height: 1920, down: 230, foot: 250 };
 export const MAX_TEXT = 47;
 export const MIN_TEXT = 28; // about 10pt on a phone; below this a review is cut short instead
 
