@@ -1052,7 +1052,7 @@ export class Wheel {
 }
 
 /** Most common colour in a cover, favouring saturated ones over greys. */
-async function readColor(src: string): Promise<string | null> {
+export async function readColor(src: string): Promise<string | null> {
   const load = (url: string) =>
     new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image();

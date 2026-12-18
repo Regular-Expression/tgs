@@ -1,0 +1,204 @@
+/* The local card maker. Plain and dark, so the card is the only colour on screen. */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 320px;
+  background: #15141a;
+  color: #eceaf2;
+  font: 14px/1.4 var(--font-roc), system-ui, sans-serif;
+}
+.empty {
+  padding: 40px;
+  color: #fff;
+}
+.root button,
+.root select,
+.root input {
+  font: inherit;
+  color: inherit;
+}
+.root :focus-visible {
+  outline: 2px solid #ed9df9;
+  outline-offset: 2px;
+}
+.list,
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  overflow-y: auto;
+  background: #1d1c24;
+}
+.find {
+  padding: 9px 12px;
+  border: 1px solid #3a3846;
+  border-radius: 8px;
+  background: #15141a;
+}
+.list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.list li button {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+.list li button:hover {
+  background: #2a2833;
+}
+.list li button[aria-current="true"] {
+  background: #6c5cbe;
+  color: #fff;
+}
+.list small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.stage {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  min-height: 0;
+  overflow: hidden;
+  background: none;
+}
+.card {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 48px);
+  border-radius: 6px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+}
+.panel h1 {
+  font: 26px/1 var(--font-bitcount-filled);
+  word-spacing: -0.28em;
+}
+.note {
+  font-size: 13px;
+  color: #b4b0c2;
+  min-height: 1.4em;
+}
+.fit {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #24323a;
+}
+.fit[data-cut="true"] {
+  background: #3d3220;
+}
+.panel fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.panel legend {
+  margin-bottom: 8px;
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #b4b0c2;
+}
+.seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: #15141a;
+}
+.seg button {
+  flex: 1;
+  padding: 7px 0;
+  border-radius: 7px;
+}
+.seg button[aria-pressed="true"] {
+  background: #eceaf2;
+  color: #15141a;
+}
+.row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.row select {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #3a3846;
+  border-radius: 8px;
+  background: #15141a;
+}
+.row input[type="color"] {
+  justify-self: start;
+  width: 44px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.warn {
+  color: #f0b96b;
+  font-size: 13px;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+.actions button:not(.link) {
+  padding: 11px;
+  border: 1px solid #3a3846;
+  border-radius: 9px;
+}
+.actions .primary {
+  border-color: #6c5cbe;
+  background: #6c5cbe;
+  color: #fff;
+  font-weight: 500;
+}
+.link {
+  align-self: flex-start;
+  color: #b4b0c2;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+/* Phone: the card first, then its settings, then the list. */
+@media (max-width: 820px) {
+  .root {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .stage {
+    order: -1;
+    flex: none;
+    padding: 12px;
+    overflow: visible;
+  }
+  .card {
+    max-height: 70dvh;
+  }
+  .list,
+  .panel {
+    flex: none;
+    overflow: visible;
+  }
+  .list ul {
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
+}
