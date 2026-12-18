@@ -15,8 +15,13 @@ const SLOTS = ["Far left", "Left", "Right", "Far right"];
 type Saved = Record<string, Partial<CardOptions>>;
 
 export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
+  // every picker reads A to Z; which albums sit round the wheel by default is still random
+  const sorted = useMemo(
+    () => [...albums].sort((a, b) => a.album.localeCompare(b.album, "en", { sensitivity: "base" })),
+    [albums],
+  );
   const bySlug = useMemo(() => new Map(albums.map((a) => [a.slug, a])), [albums]);
-  const [slug, setSlug] = useState(albums[0]?.slug ?? "");
+  const [slug, setSlug] = useState(sorted[0]?.slug ?? "");
   const [saved, setSaved] = useState<Saved>({});
   const [loaded, setLoaded] = useState(false);
   const [counter, setCounter] = useState(false);
@@ -26,11 +31,16 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const painter = useRef<CardPainter | null>(null);
 
-  // The albums either side of one in the list, which is in release order.
+  // Four other albums at random, the same four each time for a given album.
   const defaults = (s: string): CardOptions => {
-    const i = albums.findIndex((a) => a.slug === s);
-    const at = (d: number) => albums[(i + d + albums.length) % albums.length].slug;
-    return { wheel: "large", around: [at(-2), at(-1), at(1), at(2)], size: null, color: null };
+    let seed = [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    const rest = albums.filter((a) => a.slug !== s).map((a) => a.slug);
+    const around: (string | null)[] = [];
+    while (around.length < 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      around.push(rest.splice(seed % rest.length, 1)[0] ?? null);
+    }
+    return { wheel: "large", around, size: null, color: null };
   };
   const optionsFor = (s: string): CardOptions => ({ ...defaults(s), ...saved[s] });
   const album = bySlug.get(slug);
@@ -117,7 +127,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
   };
 
   if (!album) return <p className={styles.empty}>No 2026 reviews are published yet.</p>;
-  const shown = albums.filter((a) => `${a.album} ${a.artist}`.toLowerCase().includes(find.toLowerCase()));
+  const shown = sorted.filter((a) => `${a.album} ${a.artist}`.toLowerCase().includes(find.toLowerCase()));
   const length = album.paras.reduce((n, p) => n + p.reduce((m, r) => m + r.text.length, 0), 0);
 
   return (
@@ -151,13 +161,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
         <h1>{album.album}</h1>
         <p className={styles.note}>
           {album.artist} · {length.toLocaleString()} characters
-        </p>
-        <p className={styles.fit} data-cut={result?.cut}>
-          {!result
-            ? "Drawing…"
-            : result.cut
-              ? `Too long for one card at ${result.size}px, so it fades out with “Read the rest”.`
-              : `The whole review fits at ${result.size}px.`}
+          {result?.cut && <span className={styles.warn}> · Full review only on site</span>}
         </p>
 
         <fieldset>
@@ -178,7 +182,7 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
                   onChange={(e) => set({ around: opts.around.map((s, j) => (j === i ? e.target.value || null : s)) })}
                 >
                   <option value="">Empty</option>
-                  {albums
+                  {sorted
                     .filter((a) => a.slug !== slug)
                     .map((a) => (
                       <option key={a.slug} value={a.slug}>
@@ -192,29 +196,16 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
 
         <fieldset>
           <legend>Review text</legend>
-          <div className={styles.seg}>
-            <button aria-pressed={opts.size === null} onClick={() => set({ size: null })}>
-              Auto
-            </button>
-            <button aria-pressed={opts.size !== null} onClick={() => set({ size: result?.size ?? MIN_TEXT })}>
-              Set size
-            </button>
-          </div>
-          {opts.size !== null && (
-            <label className={styles.row}>
-              <span>{opts.size}px</span>
-              <input
-                type="range"
-                min={22}
-                max={MAX_TEXT}
-                value={opts.size}
-                onChange={(e) => set({ size: Number(e.target.value) })}
-              />
-            </label>
-          )}
-          {opts.size !== null && opts.size < MIN_TEXT && (
-            <p className={styles.warn}>Under {MIN_TEXT}px is hard to read on a phone.</p>
-          )}
+          <label className={styles.row}>
+            <span>{opts.size ?? result?.size ?? MIN_TEXT}px</span>
+            <input
+              type="range"
+              min={22}
+              max={MAX_TEXT}
+              value={opts.size ?? result?.size ?? MIN_TEXT}
+              onChange={(e) => set({ size: Number(e.target.value) })}
+            />
+          </label>
         </fieldset>
 
         <fieldset>
