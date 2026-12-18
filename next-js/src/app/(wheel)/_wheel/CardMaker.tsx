@@ -165,6 +165,23 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
         </p>
 
         <fieldset>
+          <legend>Review text</legend>
+          <label className={styles.row}>
+            <span>{opts.size ?? result?.size ?? MIN_TEXT}px</span>
+            <input
+              type="range"
+              min={22}
+              max={MAX_TEXT}
+              value={opts.size ?? result?.size ?? MIN_TEXT}
+              onChange={(e) => set({ size: Number(e.target.value) })}
+            />
+          </label>
+          <button className={styles.link} disabled={opts.size === null} onClick={() => set({ size: null })}>
+            Auto size
+          </button>
+        </fieldset>
+
+        <fieldset>
           <legend>Wheel</legend>
           <div className={styles.seg}>
             {SIZES.map(([id, label]) => (
@@ -192,23 +209,6 @@ export default function CardMaker({ albums }: { albums: CardAlbum[] }) {
                 </select>
               </label>
             ))}
-        </fieldset>
-
-        <fieldset>
-          <legend>Review text</legend>
-          <label className={styles.row}>
-            <span>{opts.size ?? result?.size ?? MIN_TEXT}px</span>
-            <input
-              type="range"
-              min={22}
-              max={MAX_TEXT}
-              value={opts.size ?? result?.size ?? MIN_TEXT}
-              onChange={(e) => set({ size: Number(e.target.value) })}
-            />
-          </label>
-          <button className={styles.link} disabled={opts.size === null} onClick={() => set({ size: null })}>
-            Auto size
-          </button>
         </fieldset>
 
         <fieldset>
