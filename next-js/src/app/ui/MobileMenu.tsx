@@ -24,11 +24,6 @@ const links = [
     src: "https://cdn.sanity.io/images/fnvy29id/tgs/7162c809beb7a870dfbb0127b72fc6359218b456-1874x954.png?h=200",
     alt: "Shop",
   },
-  {
-    href: "https://www.patreon.com/thatgoodshit",
-    src: "https://cdn.sanity.io/images/fnvy29id/tgs/aaadb16ce9553cad7741d97aa957f4f9d1a9e830-4809x1503.png?h=200",
-    alt: "Patreon",
-  },
 ];
 
 export default function MobileMenu() {

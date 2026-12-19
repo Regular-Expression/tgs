@@ -109,7 +109,7 @@ translateY (±) + line-height, and a debug-border toggle outlining the three byl
 | `shop/product/quintaro` | `quintaro-dvd` + `quintaro-cd` (two separate products) |
 
 ### p5.js backgrounds (`next-js/src/app/ui/`)
-Homepage backgrounds are p5 sketches loaded via `next/dynamic` (`ssr: false`), each wrapping the shared `P5Background.tsx` (handles p5 lifecycle; takes a `sketch: (s: p5) => void` prop). The active one rotates — check the import in `page.tsx`. To swap, change that line:
+Homepage backgrounds are p5 sketches loaded via `next/dynamic` (`ssr: false`), each wrapping the shared `P5Background.tsx` (handles p5 lifecycle; takes a `sketch: (s: p5) => void` prop). The active one rotates — check the import in `Home.tsx` (the homepage's client half; `page.tsx` is the server half that fetches the Top 50 albums for it). To swap, change that line:
 ```tsx
 const DynamicComponentWithNoSSR = dynamic(() => import("./ui/FireworksBackground"), { ssr: false });
 ```
@@ -118,7 +118,7 @@ Sketch files in that dir: `Backround.tsx` (grid), `FireworksBackground`, `Checke
 Filename prefixes track rotation history: **`used_`** = already had a turn as the live
 homepage background (don't re-pick it until the rest have run), **`unused_`** = built but
 never shipped / retired, no prefix = still waiting for its turn. Rename the file when you
-rotate one in, and update the import in `page.tsx` to match.
+rotate one in, and update the import in `Home.tsx` to match.
 
 Most of these are audio-reactive: each file carries its own copy of the `getAudioTap()` /
 `sampleLevel()` pair that RMS-samples the persistent `#myAudio` element (see
@@ -127,6 +127,13 @@ behavior derive it locally — a transient above a slow EMA of the level, rate-l
 frame cooldown. Canvas text can't name a `next/font` family (the names are hashed), so
 `MarqueeBackground` registers `public/fonts/bitcount-prop-single.ttf` (byte-identical to
 `font_title.ttf`) via `FontFace` under a stable name, same as `playlists/export/artistCardCanvas.ts`.
+
+**Top 50 wheel on the homepage.** While the year-end list is the thing to push, `ui/HomeWheel.tsx` (the glass wheel from
+`(wheel)/_wheel/glass.ts`, whole and at rest, twenty random albums as covers round the rim, the list's title on the hub) is
+the whole page: no CD, no song title, no corner links. Tap it and it spins (to the album tapped, or at random from the hub),
+lands, then travels to exactly where the feature keeps its own wheel (up on a phone, right and side-on on a wide window; the
+sums in `Home.tsx` mirror `layout()` in `wheel.ts`, so change them together) and routes to `/feature/2026/<that album>`.
+`?capture=1` and `?disc=0` still give the CD page, so `pnpm capture` is unchanged; with no 2026 albums the CD comes back.
 
 ### Shared components (`next-js/src/app/components/`)
 - `ChevronDots` — pixel-art dotted chevron SVG (matches bitcount-filled font). Props: `color`, `direction` (`left`/`right`), `className`. Nav arrows site-wide.

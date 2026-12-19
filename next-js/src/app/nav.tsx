@@ -76,16 +76,6 @@ export default function Nav() {
               alt="Shop"
             />
           </Link>
-
-          <Link href="https://www.patreon.com/thatgoodshit">
-            <Image
-              className="min-h-6 max-h-14 min-w-16 w-auto"
-              src="https://cdn.sanity.io/images/fnvy29id/tgs/aaadb16ce9553cad7741d97aa957f4f9d1a9e830-4809x1503.png?h=200"
-              width={300}
-              height={40}
-              alt="Patreon"
-            />
-          </Link>
         </div>
 
         <Sotd />
