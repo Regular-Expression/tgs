@@ -130,8 +130,8 @@ frame cooldown. Canvas text can't name a `next/font` family (the names are hashe
 
 **Top 50 wheel on the homepage.** While the year-end list is the thing to push, `ui/HomeWheel.tsx` (the glass wheel from
 `(wheel)/_wheel/glass.ts`, whole and at rest, twenty random albums as covers round the rim, the list's title on the hub) is
-the whole page: no CD, no song title, no corner links. Tap it and it spins (to the album tapped, or at random from the hub),
-lands, then travels to exactly where the feature keeps its own wheel (up on a phone, right and side-on on a wide window; the
+the whole page: no CD, no song title, no corner links. Tap it and it spins (to the album tapped, or at random from the hub), or drag it round and let go and it carries on;
+it lands, then travels to exactly where the feature keeps its own wheel (up on a phone, right and side-on on a wide window; the
 sums in `Home.tsx` mirror `layout()` in `wheel.ts`, so change them together) and routes to `/feature/2026/<that album>`.
 `?capture=1` and `?disc=0` still give the CD page, so `pnpm capture` is unchanged; with no 2026 albums the CD comes back.
 

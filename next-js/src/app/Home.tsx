@@ -66,7 +66,6 @@ function PageInner({ albums }: { albums: WheelAlbum[] }) {
   const [leaving, setLeaving] = useState<string | null>(null);
   const wheelRef = useRef<HTMLAnchorElement>(null);
   const spinner = useRef<WheelHandle>(null);
-  const busy = useRef(false);
   const sotdata = useSotData();
   const discRef = useRef<HTMLImageElement>(null);
   const searchParams = useSearchParams();
@@ -115,32 +114,36 @@ function PageInner({ albums }: { albums: WheelAlbum[] }) {
   useEffect(() => {
     if (wheel) router.prefetch(FEATURE);
   }, [wheel, router]);
-  const enter = async (e: React.MouseEvent) => {
+  // The wheel takes taps and drags itself. A click that reaches the link is the mouse or finger letting
+  // go, which the wheel has already dealt with, or the keyboard, which gets a spin of its own.
+  const enter = (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return; // a new tab is a new tab
     e.preventDefault();
+    if (e.detail) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return router.push(FEATURE);
+    spinner.current?.spin();
+  };
+  // It has landed: after a beat it travels, and the feature opens on that album.
+  const land = (album: WheelAlbum) => {
+    const to = `${FEATURE}/${album.slug}`;
     const el = wheelRef.current;
-    if (busy.current) return;
-    busy.current = true;
-    if (!el || !spinner.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return router.push(FEATURE);
-    // it spins where it is; once it has landed it travels, and the feature opens on that album
-    // a real tap says which album; Enter on the link has no position
-    const landed = await spinner.current.spin(e.detail ? { x: e.clientX, y: e.clientY } : undefined);
-    await new Promise((r) => setTimeout(r, 350));
-    const to = `${FEATURE}/${landed.slug}`;
-    // The feature's own layout sums (wheel.ts, layout()): on a wide window its wheel is side-on at the
-    // right with the pointer facing left, otherwise it hangs from the top with the pointer facing down.
-    const w = innerWidth;
-    const h = innerHeight;
-    const side = w >= 640 && w / h > 1.1;
-    const s = Math.min(w / 1280, h / 832);
-    const k = side ? (517 / 262) * s : Math.max(0.82, Math.min(1.2, w / 390, h / 844));
-    const hub = side ? { x: w - 85 * s, y: h * 0.453 } : { x: w / 2, y: 36 * k };
-    const box = el.getBoundingClientRect();
-    const scale = k / (box.width / (2 * REACH));
-    const dx = hub.x - (box.left + box.width / 2);
-    const dy = hub.y - (box.top + box.height / 2);
-    setLeaving(`translate(${dx}px, ${dy}px) rotate(${side ? 90 : 0}deg) scale(${scale})`);
-    setTimeout(() => router.push(to), 720);
+    if (!el) return router.push(to);
+    setTimeout(() => {
+      // The feature's own layout sums (wheel.ts, layout()): on a wide window its wheel is side-on at the
+      // right with the pointer facing left, otherwise it hangs from the top with the pointer facing down.
+      const w = innerWidth;
+      const h = innerHeight;
+      const side = w >= 640 && w / h > 1.1;
+      const s = Math.min(w / 1280, h / 832);
+      const k = side ? (517 / 262) * s : Math.max(0.82, Math.min(1.2, w / 390, h / 844));
+      const hub = side ? { x: w - 85 * s, y: h * 0.453 } : { x: w / 2, y: 36 * k };
+      const box = el.getBoundingClientRect();
+      const scale = k / (box.width / (2 * REACH));
+      const dx = hub.x - (box.left + box.width / 2);
+      const dy = hub.y - (box.top + box.height / 2);
+      setLeaving(`translate(${dx}px, ${dy}px) rotate(${side ? 90 : 0}deg) scale(${scale})`);
+      setTimeout(() => router.push(to), 720);
+    }, 350);
   };
   const fade = `transition-opacity duration-300 ${leaving ? "opacity-0" : ""}`;
 
@@ -200,11 +203,12 @@ function PageInner({ albums }: { albums: WheelAlbum[] }) {
             ref={wheelRef}
             href={FEATURE}
             onClick={enter}
+            draggable={false}
             aria-label="Our Top 50 Albums of 2026"
             className="pointer-events-auto block size-[min(96vw,62vh)] md:size-[min(72vh,700px)] transition-transform duration-700 ease-in-out"
             style={leaving ? { transform: leaving } : undefined}
           >
-            <HomeWheel ref={spinner} albums={albums} />
+            <HomeWheel ref={spinner} albums={albums} onLand={land} />
           </a>
         </div>
       )}
