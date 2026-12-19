@@ -58,13 +58,13 @@ export default async function Page() {
   const blogs = await sanityFetch<SanityDocument[]>({ query: PLAYLIST_Q });
   return (
     <div className="place-items-center overflow-hidden pb-3 md:pb-0">
-      <Link href={"/feature/2025"} className="block w-full">
+      <Link href={"/feature/2026"} className="block w-full">
         <div>
           <Image
             className="mx-auto rounded-2xl md:rounded-md border-opacity-0 hover:scale-[0.98] hover:border-opacity-100 border-white border-4 transition-all"
             priority={true}
-            src="https://cdn.sanity.io/images/fnvy29id/tgs/3f865c1d27dc5d299ea783001c22015f5d45b3c6-2880x2160.png"
-            alt=""
+            src="/top-50-2026.png"
+            alt="Our Top 50 Albums of 2026"
             width={1440}
             quality={100}
             height={1080}
